@@ -82,6 +82,9 @@ namespace ReceiptSplit.Data.Migrations
                     b.Property<long?>("Tax")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long>("TaxRatePercent")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long?>("Total")
                         .HasColumnType("INTEGER");
 
@@ -103,6 +106,9 @@ namespace ReceiptSplit.Data.Migrations
 
                     b.Property<string>("Code")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsTaxed")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
                         .IsRequired()
