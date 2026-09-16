@@ -110,6 +110,9 @@ namespace ReceiptSplit.Data.Migrations
                     b.Property<string>("Code")
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("Discount")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsTaxed")
                         .HasColumnType("INTEGER");
 
