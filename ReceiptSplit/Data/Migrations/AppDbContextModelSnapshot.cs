@@ -33,6 +33,9 @@ namespace ReceiptSplit.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("DiscountPercent")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long?>("DurationMs")
                         .HasColumnType("INTEGER");
 
