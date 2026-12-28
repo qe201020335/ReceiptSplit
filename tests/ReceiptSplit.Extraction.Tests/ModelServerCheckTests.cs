@@ -89,6 +89,17 @@ public class ModelServerCheckTests
     }
 
     [Fact]
+    public async Task Giving_up_on_connecting_means_the_server_is_unavailable_and_says_so()
+    {
+        // What HttpClient throws when the connect timeout runs out.
+        var result = await CheckAsync(FailingWith(new TaskCanceledException(
+            "The operation was canceled.", new TimeoutException("A connection could not be established"))));
+
+        Assert.Equal(ModelServerStatus.Unavailable, result.Status);
+        Assert.Contains("A connection could not be established", result.Reason);
+    }
+
+    [Fact]
     public async Task An_answer_that_isnt_a_model_list_is_a_wrong_setting()
     {
         var result = await CheckAsync(FailingWith(new JsonException()));

@@ -50,7 +50,7 @@ internal static class ModelServerCheck
             {
                 // Giving up on connecting ends in a cancellation too, long before the check's own limit.
                 return new(ModelServerStatus.Unavailable, CouldntList(
-                    timeout.IsCancellationRequested ? $"no answer within {Timeout.TotalSeconds} s" : ex.Message));
+                    timeout.IsCancellationRequested ? $"no answer within {Timeout.TotalSeconds} s" : ex.Reason()));
             }
         }
 

@@ -55,6 +55,17 @@ public class ReceiptReaderTests
     }
 
     [Fact]
+    public async Task The_log_says_when_connecting_took_too_long()
+    {
+        _first.Failure = new TaskCanceledException(
+            "The operation was canceled.", new TimeoutException("A connection could not be established"));
+
+        await ReadAsync();
+
+        Assert.Contains("A connection could not be established", Assert.Single(_logger.Entries).Message);
+    }
+
+    [Fact]
     public async Task Output_without_lines_moves_on_to_the_next_provider()
     {
         _first.Content = NoLines;

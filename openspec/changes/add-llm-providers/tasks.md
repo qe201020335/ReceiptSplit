@@ -71,7 +71,7 @@ Each numbered group is one commit on the branch `add-llm-providers`. Every commi
 
 ## 5. Check it end to end
 
-- [ ] 5.1 Run a scratch backend on another port with a copy of `data/`, Cloudflare first and a stub OpenAI server second.
+- [x] 5.1 Run a scratch backend on another port with a copy of `data/`, Cloudflare first and a stub OpenAI server second.
   Keep it to at most 3 Cloudflare extractions, for the free quota. Verify that:
   - `/health` is `Healthy`, and still is with the stub stopped
   - a receipt is read by Cloudflare, and its model shows on the receipt
@@ -83,7 +83,7 @@ Each numbered group is one commit on the branch `add-llm-providers`. Every commi
     Cloudflare is the only provider
 
   Stop what was started, and report the neurons used.
-- [ ] 5.2 Update the opt-in `LiveExtractionTests` to read through each configured provider, and run them if the owner
+- [x] 5.2 Update the opt-in `LiveExtractionTests` to read through each configured provider, and run them if the owner
   agrees and `samples/` is available. Verify that they are skipped without `RECEIPTSPLIT_LIVE_TESTS=1`.
 
 ## Workflow follow-up
