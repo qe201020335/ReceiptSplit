@@ -50,7 +50,8 @@ Each numbered group is one commit on the branch `add-llm-providers`. Every commi
   - `ModelServerStateTests`: changes are logged per provider with its name, and the combined status for each mix of two
     states
   - `ModelServerMonitorTests`: a provider that hangs doesn't hold up the other's result
-  - `StartupTests`: one misconfigured of two stops the start; one or both unavailable don't
+  - `StartupTests`: both misconfigured stop the start; one misconfigured with the other available or unavailable
+    doesn't, and is logged as an error; one or both unavailable don't
   - `HealthTests`: one of two available is `Healthy`; unavailable plus misconfigured is `Degraded`; the body never holds
     a provider name
 - [ ] 3.4 Update `compose.yaml` for the list with only the `OpenAI` provider, README's setup (user secrets commands), and
@@ -64,8 +65,8 @@ Each numbered group is one commit on the branch `add-llm-providers`. Every commi
   model name, an exact match is available, an empty result misconfigured, 400 misconfigured, and 429 unavailable. Add
   `LlmSettingsCheckTests` for a missing account id and API key.
 - [ ] 4.2 Add Cloudflare as the first provider in `compose.yaml`, and to HOSTING.md: creating the token, the `.env`
-  values, using only one provider, the free quota, that photos are sent to Cloudflare, moving from the old settings, and
-  what `/health` and the container's state mean with several providers. Mention the provider in README and AGENTS.md.
+  values, using only one provider, the free quota, that photos are sent to Cloudflare, moving from the old settings,
+  checking the log after changing a provider's settings, and what `/health` and the container's state mean with several providers. Mention the provider in README and AGENTS.md.
   Verify with `docker compose config`, with both blocks and with either one removed.
 
 ## 5. Check it end to end
@@ -77,7 +78,9 @@ Each numbered group is one commit on the branch `add-llm-providers`. Every commi
   - with Cloudflare's timeout set to 1 second, the stub's answer is used and the log names Cloudflare
   - with the first provider at a non-routable address, the second is asked after about 10 seconds
   - with both failing, the receipt shows the plain message
-  - the old settings and a wrong Cloudflare token each stop the start with one clear line
+  - the old settings stop the start with one clear line for each
+  - a wrong Cloudflare token starts with an error naming the provider while the stub runs, and stops the start when
+    Cloudflare is the only provider
 
   Stop what was started, and report the neurons used.
 - [ ] 5.2 Update the opt-in `LiveExtractionTests` to read through each configured provider, and run them if the owner

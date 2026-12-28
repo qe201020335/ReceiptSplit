@@ -148,8 +148,17 @@ all providers at the same time, so one that hangs delays neither the others' res
 waiting can still fix it. The log says whether another provider can still read receipts, since "receipts can't be read"
 is no longer always true.
 
-A provider with wrong settings stops the start even when another is available. Otherwise the fallback would hide a
-mistyped Cloudflare token, and every receipt would quietly go to the slower server.
+### What stops the start
+Two kinds of problem are treated differently:
+- Mistakes `LlmSettingsCheck` finds without contacting anyone always stop the start. Only whoever deploys can cause
+  them, so they show up right at the deploy.
+- A provider found misconfigured by its server stops the start only when every provider is, which is the combined
+  status being Misconfigured. That can happen without anyone touching the app: a token expires, or Cloudflare retires
+  the model. The next restart must not take down receipts and splits while another provider works or is only down.
+
+At startup a misconfigured provider is logged as critical when the app stops and as an error when it starts, so all
+results are collected before any is logged. Stopping for any misconfigured provider was considered. It would catch a
+mistyped token at the deploy, but at the cost of the availability this change is for.
 
 ### Compose
 `compose.yaml` lists both providers, with `.env` values `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `LLM_BASE_URL`
@@ -163,12 +172,13 @@ of a provider that isn't used; the binder accepts a list that starts at index 1.
 - [Photos of receipts go to Cloudflare] → Only when that provider is configured. HOSTING.md states it.
 - [Weaker names from one provider aren't noticed: in the test one receipt got item codes as names and one lost its
   Chinese names] → Accepted. Editing by hand works, and choosing a provider for a re-read can be a later change.
-- [A Cloudflare token that expires stops the app at its next restart, though the other server works] → Same rule as
-  today's API key, with a fatal line naming the provider. Deleting its block starts the app without it.
+- [A mistyped Cloudflare token doesn't stop a deploy, and `/health` stays `Healthy` while the other server is up] → It
+  is logged as an error naming the provider at startup, and as a warning for every receipt that falls back. HOSTING.md
+  says to check the log after changing a provider's settings.
 - [A receipt can take the sum of all timeouts, 12 minutes with the compose values] → Only when providers accept the
   connection and then hang. The queue waits meanwhile, as it does today for 10 minutes.
 - [Cloudflare's model search isn't part of its OpenAI-compatible API and may change] → A changed answer would show as
-  a misconfigured provider at startup. The live check in the tasks covers today's behavior.
+  a misconfigured provider in the log, and the other one takes over. The live check in the tasks covers today's behavior.
 
 ## Migration Plan
 

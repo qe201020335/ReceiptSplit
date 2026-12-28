@@ -6,7 +6,7 @@
 At startup the app SHALL check the provider list before contacting any provider. When the list is empty, or an entry
 lacks a setting it needs or has an invalid one, the app SHALL log a fatal line for each problem, naming the setting,
 and exit with code 1. Every entry needs a unique name, a known type and a model. An `OpenAI` provider also needs a
-base URL, and a `Cloudflare` provider an account id and an API key.
+valid http or https base URL, and a `Cloudflare` provider an account id and an API key.
 
 #### Scenario: No providers
 - **WHEN** the app starts without any provider configured
@@ -36,33 +36,41 @@ code 1.
 ## MODIFIED Requirements
 
 ### Requirement: Wrong model server settings stop the app from starting
-At startup the app SHALL check every provider's model server. When the check shows a provider's settings are wrong,
-the app SHALL log one fatal line for that provider, naming it and saying why, and exit with code 1 before serving any
-request, even when other providers are available. The settings are wrong when the API key is rejected, when the base
-URL isn't a valid http or https URL, when it answers with something other than a model server, or when the configured
-model isn't offered by id or alias.
+At startup the app SHALL check every provider's model server. A provider is misconfigured when its API key is
+rejected, when its URL answers with something other than a model server, or when its model isn't offered by id or
+alias. When every provider is misconfigured, the app SHALL log one fatal line for each, naming it and saying why, and
+exit with code 1 before serving any request. Otherwise it SHALL log an error for each misconfigured one and start.
 
 #### Scenario: API key rejected
-- **WHEN** the app starts and the model server answers its model list with 401 or 403
+- **WHEN** the app starts with one provider and its model server answers its model list with 401 or 403
 - **THEN** it logs that the model server rejected the request and exits with code 1
 
 #### Scenario: Model not offered
-- **WHEN** the app starts and the model server's list names neither an id nor an alias equal to the configured
-  model
+- **WHEN** the app starts with one provider and its model server's list names neither an id nor an alias equal to the
+  configured model
 - **THEN** it logs the models the server offers and exits with code 1
 
 #### Scenario: Base URL isn't a model server
-- **WHEN** the app starts and the base URL answers with another 4xx status other than 408 or 429, with a body that
-  isn't a model list, with something that isn't HTTP, or fails its TLS handshake
+- **WHEN** the app starts with one provider and its base URL answers with another 4xx status other than 408 or 429,
+  with a body that isn't a model list, with something that isn't HTTP, or fails its TLS handshake
 - **THEN** it logs why and exits with code 1
 
 #### Scenario: Malformed base URL
-- **WHEN** the app starts with a base URL that isn't an absolute http or https URL
+- **WHEN** the app starts with a base URL that isn't an absolute http or https URL, a mistake in the provider list
+  that counts even when another provider is available
 - **THEN** it logs that the base URL is invalid and exits with code 1, without an unhandled exception
 
-#### Scenario: One of two providers is wrong
-- **WHEN** the app starts, the first provider rejects its API key and the second is available
-- **THEN** it logs one fatal line naming the first provider and exits with code 1
+#### Scenario: One provider misconfigured, another available
+- **WHEN** the app starts, the first provider no longer offers its model and the second is available
+- **THEN** it logs one error naming the first provider and why, and starts
+
+#### Scenario: One provider misconfigured, another down
+- **WHEN** the app starts, the first provider rejects its API key and the second refuses the connection
+- **THEN** it logs an error for the first and a warning for the second, and starts
+
+#### Scenario: Every provider misconfigured
+- **WHEN** the app starts and every provider rejects its API key
+- **THEN** it logs one fatal line for each and exits with code 1
 
 ### Requirement: An unavailable model server doesn't stop the app from starting
 When the startup check shows only that providers are unavailable, one or all of them, the app SHALL log a warning for

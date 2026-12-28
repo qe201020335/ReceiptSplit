@@ -17,8 +17,9 @@ every upload fails. Cloudflare Workers AI offers the same model family with a fr
 - When every request fails, the receipt becomes `Failed` with one plain message that doesn't name any provider.
 - Connecting to a provider is given up after 10 seconds, so a machine that is switched off doesn't hold a receipt for
   the whole request timeout.
-- The startup check, the monitor and the log cover each provider by name. One provider with wrong settings stops the
-  app from starting. `/health` answers `Healthy` while at least one provider is available.
+- The startup check, the monitor and the log cover each provider by name. Mistakes in the
+  settings themselves stop the app from starting. A provider that rejects its key or doesn't offer its model stops it
+  only when every provider does; otherwise the app logs an error and starts. `/health` answers `Healthy` while at least one provider is available.
 - **BREAKING**: `Llm:BaseUrl`, `Llm:ApiKey`, `Llm:Model` and `Llm:Timeout` are gone. The app refuses to start while
   one of them is set, and says what replaces it. `compose.yaml` and the `.env` settings change with them.
 - The model client becomes generic (`ILlmClient`, `OpenAiClient`, `CloudflareClient`), and the receipt prompt,
