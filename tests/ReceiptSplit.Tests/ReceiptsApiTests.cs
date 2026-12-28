@@ -454,7 +454,30 @@ public class ReceiptsApiTests
         var receipt = await UploadAndWaitAsync(client, TestImages.Create(64, 48, MagickFormat.Jpeg));
 
         Assert.Equal(ReceiptStatus.Failed, receipt.Status);
-        Assert.Equal("The model server returned an error (500). Try running extraction again.", receipt.Error);
+        Assert.Equal(
+            "The receipt couldn't be read because no model server is available right now. "
+            + "Try running extraction again later.",
+            receipt.Error);
+
+        factory.Llm.Failure = null;
+        using var rerun = await client.PostAsync($"/api/receipts/{receipt.Id}/extract", null, Ct);
+        var read = await WaitForResultAsync(client, receipt.Id);
+        Assert.Equal(ReceiptStatus.Completed, read.Status);
+        Assert.Null(read.Error);
+    }
+
+    [Fact]
+    public async Task Output_that_was_cut_off_needs_review_with_the_lines_that_were_read()
+    {
+        await using var factory = new ReceiptApiFactory();
+        factory.Llm.FinishReason = "length";
+        using var client = factory.CreateClient();
+
+        var receipt = await UploadAndWaitAsync(client, TestImages.Create(64, 48, MagickFormat.Jpeg));
+
+        Assert.Equal(ReceiptStatus.NeedsReview, receipt.Status);
+        Assert.Equal("The model output was cut off at the output token limit.", receipt.Error);
+        Assert.Equal(2, receipt.Lines.Count);
     }
 
     [Fact]

@@ -40,6 +40,8 @@ public sealed class FakeLlmClient : ILlmClient
 
     public string Content { get; set; } = ValidOutput;
 
+    public string FinishReason { get; set; } = "stop";
+
     /// <summary>When set, extraction requests throw this instead of answering.</summary>
     public Exception? Failure { get; set; }
 
@@ -69,7 +71,7 @@ public sealed class FakeLlmClient : ILlmClient
             throw Failure;
         }
 
-        return new LlmCompletion(Content, ModelName, "stop", 100, 50, TimeSpan.FromMilliseconds(5));
+        return new LlmCompletion(Content, Model, FinishReason, 100, 50, TimeSpan.FromMilliseconds(5));
     }
 
     public Task<IReadOnlyList<string>> FindModelsAsync(CancellationToken cancellationToken)

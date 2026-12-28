@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging.Abstractions;
 using MsOptions = Microsoft.Extensions.Options.Options;
 
 namespace ReceiptSplit.Extraction.Tests;
@@ -19,7 +20,9 @@ public class OpenAiClientTests
         var handler = new StubHandler(Answer);
         using var http = Http(handler);
         var reader = new ReceiptReader(
-            new OpenAiClient(http, "llama", "my-model"), MsOptions.Create(new LlmOptions { MaxOutputTokens = 77 }));
+            [new OpenAiClient(http, "llama", "my-model")],
+            MsOptions.Create(new LlmOptions { MaxOutputTokens = 77 }),
+            NullLogger<ReceiptReader>.Instance);
 
         await reader.ReadAsync(new PreparedImage([1, 2, 3], "image/png", 10, 10, Converted: false), Ct);
 

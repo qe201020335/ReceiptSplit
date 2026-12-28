@@ -47,9 +47,8 @@ public sealed class ReceiptExtractorTests : IAsyncLifetime
         await new ReceiptExtractor(
                 db,
                 new ImagePreparer(llmOptions),
-                new ReceiptReader(llm, llmOptions),
+                new ReceiptReader([llm], llmOptions, NullLogger<ReceiptReader>.Instance),
                 MsOptions.Create(new StorageOptions { Root = Path.GetTempPath() }),
-                llmOptions,
                 NullLogger<ReceiptExtractor>.Instance)
             .RunAsync(receipt.Id, Ct);
 

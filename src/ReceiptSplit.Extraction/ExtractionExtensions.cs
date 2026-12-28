@@ -40,6 +40,7 @@ public static class ExtractionExtensions
             sp.GetRequiredService<IHttpClientFactory>().CreateClient(HttpClientName),
             "model server",
             sp.GetRequiredService<IOptions<LlmOptions>>().Value.Model));
+        builder.Services.AddTransient<IReadOnlyList<ILlmClient>>(sp => [sp.GetRequiredService<ILlmClient>()]);
         builder.Services.AddTransient<ReceiptReader>();
         builder.Services.AddSingleton<ModelServerCheck>();
         builder.Services.AddSingleton<ModelServerState>();

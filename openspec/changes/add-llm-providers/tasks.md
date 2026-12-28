@@ -17,7 +17,7 @@ Each numbered group is one commit on the branch `add-llm-providers`. Every commi
 
 ## 2. Fall back to the next client
 
-- [ ] 2.1 Make `ReceiptReader` take `IReadOnlyList<ILlmClient>` and apply the design's fallback table, with
+- [x] 2.1 Make `ReceiptReader` take `IReadOnlyList<ILlmClient>` and apply the design's fallback table, with
   `NoProviderAnsweredException` when none answered. Give `FakeLlmClient` a settable name and finish reason. Verify with
   new `ReceiptReaderTests`, using two fakes:
   - usable output from the first: the second gets no request
@@ -29,7 +29,7 @@ Each numbered group is one commit on the branch `add-llm-providers`. Every commi
     then cut off returns the cut-off one
   - both failing throws, and a second call asks the first client again
   - cancelling the caller's token throws and doesn't ask the second client
-- [ ] 2.2 Describe `NoProviderAnsweredException` in `ExtractionErrors` with the design's message, and remove the messages
+- [x] 2.2 Describe `NoProviderAnsweredException` in `ExtractionErrors` with the design's message, and remove the messages
   that can no longer occur. Verify with `ReceiptsApiTests`: a failing model server gives `Failed` with that message, no
   raw error text, and extracting again works; cut-off output still gives `NeedsReview`.
 
