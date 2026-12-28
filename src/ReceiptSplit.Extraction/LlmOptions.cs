@@ -25,6 +25,9 @@ public enum LlmProviderType
 {
     /// <summary>OpenAI's API at a URL of its own, such as llama-server.</summary>
     OpenAI,
+
+    /// <summary>Cloudflare Workers AI, at an account's own URL.</summary>
+    Cloudflare,
 }
 
 /// <summary>Settings are nullable so that <see cref="LlmSettingsCheck"/> can report the missing ones.</summary>
@@ -35,8 +38,13 @@ public sealed class LlmProviderOptions
 
     public LlmProviderType? Type { get; set; }
 
+    /// <summary>For <see cref="LlmProviderType.OpenAI"/>, without the <c>/v1</c>.</summary>
     public string? BaseUrl { get; set; }
 
+    /// <summary>For <see cref="LlmProviderType.Cloudflare"/>, whose URL is made from it.</summary>
+    public string? AccountId { get; set; }
+
+    /// <summary>Optional for <see cref="LlmProviderType.OpenAI"/>, since llama-server can run without one.</summary>
     public string? ApiKey { get; set; }
 
     public string? Model { get; set; }

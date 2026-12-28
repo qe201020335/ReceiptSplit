@@ -58,6 +58,21 @@ public class LlmSettingsCheckTests
         Assert.Contains(First + setting, Assert.Single(FindProblems()));
     }
 
+    [Theory]
+    [InlineData("AccountId")]
+    [InlineData("ApiKey")]
+    public void Cloudflare_needs_an_account_and_a_key_but_no_base_url(string setting)
+    {
+        _settings.Remove(First + "BaseUrl");
+        _settings[First + "Type"] = "Cloudflare";
+        _settings[First + "AccountId"] = "account";
+        _settings[First + "ApiKey"] = "key";
+        Assert.Empty(FindProblems());
+
+        _settings[First + setting] = "";
+        Assert.Contains($"{First}{setting} is missing", Assert.Single(FindProblems()));
+    }
+
     [Fact]
     public void Types_are_read_whatever_their_case()
     {

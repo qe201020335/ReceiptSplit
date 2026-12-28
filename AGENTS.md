@@ -75,8 +75,8 @@ browser.
   has a single slot) and re-queues unfinished receipts on startup; the database status is the source of truth.
 - **One extraction** (`ReceiptExtractor`): prepare the image, have `ReceiptReader` read it, fold promotions, flag
   taxed lines, check, save. `ReceiptReader` holds everything about asking for a receipt (prompt, settings, parsing,
-  provider order); `ILlmClient` (`OpenAiClient`) knows nothing about receipts. Failures become `Failed` with a plain
-  message from `ExtractionErrors`; never store raw exception text on a receipt.
+  provider order); `ILlmClient` (`OpenAiClient`, `CloudflareClient`) knows nothing about receipts. Failures become
+  `Failed` with a plain message from `ExtractionErrors`; never store raw exception text on a receipt.
 - **Providers.** `Llm:Providers` is an ordered list. `ReceiptReader` starts from the first for every receipt, and
   moves on when a request fails or the output has no lines or was cut off, never because the totals don't add up.
   `appsettings.json` keeps the list empty, because .NET merges lists by index and an entry there would mix with a
@@ -96,13 +96,13 @@ browser.
   Access's keys, unless the development user signs requests in. `CheckModelServerAsync()` first runs
   `LlmSettingsCheck`, which finds mistakes in `Llm:Providers` without calling anyone (it reads the raw configuration,
   since .NET silently drops a list entry it can't bind) and refuses the settings from before the list, such as
-  `Llm:BaseUrl`. Then `ModelServerCheck` looks for each provider's model (`GET /v1/models`, which doesn't load one),
-  and sorts the result into `Available`, `Unavailable` (connection or DNS failures, no answer in 30 s, 5xx, 408, 429)
-  or `Misconfigured` (TLS or non-HTTP answers, other 4xx such as a rejected API key, a body that isn't a model list,
-  or no such model by id or alias). The start stops only when every provider is `Misconfigured`; otherwise one logs an
-  error, and one that is only down a warning. The results are the first states of `ModelServerState`, which
-  `ModelServerMonitor` updates by checking each provider every `Llm:MonitorInterval`. It logs only when a provider's
-  status changes, and never stops the app.
+  `Llm:BaseUrl`. Then `ModelServerCheck` looks for each provider's model (`GET /v1/models`, or Workers AI's model
+  search, which don't load one), and sorts the result into `Available`, `Unavailable` (connection or DNS failures, no
+  answer in 30 s, 5xx, 408, 429) or `Misconfigured` (TLS or non-HTTP answers, other 4xx such as a rejected API key, a
+  body that isn't a model list, or no such model by id or alias). The start stops only when every provider is
+  `Misconfigured`; otherwise one logs an error, and one that is only down a warning. The results are the first states
+  of `ModelServerState`, which `ModelServerMonitor` updates by checking each provider every `Llm:MonitorInterval`. It
+  logs only when a provider's status changes, and never stops the app.
 - **Health.** `GET /health` reports the monitor's last results: `200 Healthy` when any provider is available, else
   `503 Degraded` while any is unavailable, else `503 Unhealthy`. The body is only that word. It never contacts a
   provider and needs no sign-in, for Docker's `HEALTHCHECK` on localhost.
@@ -113,7 +113,7 @@ browser.
 - **Sign-in comes from Cloudflare Access.** The app is deployed behind it and never signs anyone in itself. Every
   request needs the token Access adds in `Cf-Access-Jwt-Assertion`, checked by the JWT bearer handler (signature
   against Access's key set, issuer, audience, expiry); the plain email header is never trusted. Only
-  `ReceiptSplit.Accounts.CloudflareAccess` knows about Cloudflare. A different proxy would be another library
+  `ReceiptSplit.Accounts.CloudflareAccess` knows about Cloudflare Access. A different proxy would be another library
   beside it, implementing `IIdentityLookup`.
 - **Accounts** (`ReceiptSplit.Accounts`). Users have the app's own ids and are linked to the provider's stable
   account id through `ExternalIdentities`, never matched by email alone. The account middleware (`UseAccounts`)
@@ -158,8 +158,9 @@ browser.
 
 ### The model
 
-The endpoint is llama.cpp's OpenAI-compatible `llama-server`, developed against Qwen3.8 27B on a shared LAN
-server. What was learned from real receipts:
+The prompt was developed against Qwen3.8 27B on llama.cpp's OpenAI-compatible `llama-server`, a shared LAN server.
+Cloudflare Workers AI runs the same model family (`@cf/qwen/qwen3.8-27b`) and takes the same request. Its free daily
+quota covers about 30 receipts, so keep tests against it small. What was learned from real receipts:
 
 - The prompt in `ExtractionPrompt` was validated on real Costco and T&T photos, and its `d` (storewide discount
   percentage) field on a Target photo. Change it only with evidence from sample outputs.
@@ -192,8 +193,8 @@ The app is in use, and its data must be preserved. Migrations are applied at sta
 - Projects enforce the layers: the host only holds `Program.cs`, the controllers and their DTOs; business logic goes
   in `ReceiptSplit.Receipts` (or a new domain library); Data and Extraction don't reference each other or anything
   above them. Accounts references only Data, never Receipts, and Receipts uses it only for `Actor`. Apart from the
-  host wiring it in, nothing outside `ReceiptSplit.Accounts.CloudflareAccess` names Cloudflare or references the JWT
-  bearer package.
+  host wiring it in, nothing outside `ReceiptSplit.Accounts.CloudflareAccess` names Cloudflare Access or references
+  the JWT bearer package.
 - Types in the libraries are `internal` unless another production project uses them. `Directory.Build.props` shows
   each project's internals to its own `<project>.Tests`, so tests don't need anything public. The generated
   migrations stay `public`, as `dotnet ef` writes them.

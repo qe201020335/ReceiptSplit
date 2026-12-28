@@ -60,11 +60,11 @@ Each numbered group is one commit on the branch `add-llm-providers`. Every commi
 
 ## 4. Add the Cloudflare provider
 
-- [ ] 4.1 Add `CloudflareClient` and the `Cloudflare` type's settings and validation (account id, API key). Verify with
+- [x] 4.1 Add `CloudflareClient` and the `Cloudflare` type's settings and validation (account id, API key). Verify with
   `CloudflareClientTests` against a stub handler: the chat URL holds the account id, the model search URL escapes the
   model name, an exact match is available, an empty result misconfigured, 400 misconfigured, and 429 unavailable. Add
   `LlmSettingsCheckTests` for a missing account id and API key.
-- [ ] 4.2 Add Cloudflare as the first provider in `compose.yaml`, and to HOSTING.md: creating the token, the `.env`
+- [x] 4.2 Add Cloudflare as the first provider in `compose.yaml`, and to HOSTING.md: creating the token, the `.env`
   values, using only one provider, the free quota, that photos are sent to Cloudflare, moving from the old settings,
   checking the log after changing a provider's settings, and what `/health` and the container's state mean with several providers. Mention the provider in README and AGENTS.md.
   Verify with `docker compose config`, with both blocks and with either one removed.

@@ -40,6 +40,25 @@ public class ExtractionExtensionsTests
     }
 
     [Fact]
+    public void A_cloudflare_provider_is_called_at_its_accounts_url()
+    {
+        using var host = BuildHost(new()
+        {
+            ["Llm:Providers:0:Name"] = "cloudflare",
+            ["Llm:Providers:0:Type"] = "Cloudflare",
+            ["Llm:Providers:0:AccountId"] = "my-account",
+            ["Llm:Providers:0:ApiKey"] = "key",
+            ["Llm:Providers:0:Model"] = "@cf/qwen/qwen3.8-27b",
+        });
+
+        var client = Assert.IsType<CloudflareClient>(
+            Assert.Single(host.Services.GetRequiredService<IReadOnlyList<ILlmClient>>()));
+
+        Assert.Equal("https://api.cloudflare.com/client/v4/accounts/my-account/ai/", client.Http.BaseAddress?.ToString());
+        Assert.Equal("Bearer key", client.Http.DefaultRequestHeaders.Authorization?.ToString());
+    }
+
+    [Fact]
     public void Connecting_is_given_up_long_before_the_request_times_out()
     {
         using var host = BuildHost([]);

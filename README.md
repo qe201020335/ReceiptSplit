@@ -5,7 +5,7 @@
 >
 > Use at your own risk!
 
-A web app for splitting a shopping receipt between people. Upload a photo of the receipt, a local vision model
+A web app for splitting a shopping receipt between people. Upload a photo of the receipt, a vision model
 reads the lines, and the app checks them against the receipt's own subtotal, tax and total. Anything misread can be
 corrected by hand. Once the receipt checks out, give each item to whoever pays for it, by shares or by dollar
 amounts, and copy a summary of who owes what.
@@ -16,7 +16,8 @@ It has been tuned on receipts from Costco and T&T but should work with any gener
 
 - ASP.NET Core 10 with EF Core and SQLite, logging to the console with Serilog
 - React, TypeScript and Vite with Mantine
-- An OpenAI-compatible [llama.cpp](https://github.com/ggml-org/llama.cpp) server with a vision model
+- An OpenAI-compatible [llama.cpp](https://github.com/ggml-org/llama.cpp) server with a vision model,
+  Cloudflare Workers AI, or both, with one taking over when the other can't read a receipt
 
 ## Running it
 
@@ -31,7 +32,8 @@ dotnet user-secrets set Llm:Providers:0:Model qwen3.8-27b-q4-mtp
 dotnet user-secrets set Llm:Providers:0:ApiKey <key>   # only if the server wants one
 ```
 
-Add another provider as `Llm:Providers:1:…`; it reads the receipts the first one can't. Then run the app from the
+Add another provider as `Llm:Providers:1:…`; it reads the receipts the first one can't. For
+Cloudflare Workers AI, use `Type` `Cloudflare` with an `AccountId` instead of a `BaseUrl`. Then run the app from the
 repository root:
 
 ```sh

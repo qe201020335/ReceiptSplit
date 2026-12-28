@@ -84,6 +84,18 @@ internal sealed class LlmSettingsCheck(IConfiguration configuration)
                 || baseUrl.Scheme is not ("http" or "https"):
                 yield return $"{path}:BaseUrl \"{provider.BaseUrl}\" isn't an absolute http or https URL";
                 break;
+            case LlmProviderType.Cloudflare:
+                if (string.IsNullOrWhiteSpace(provider.AccountId))
+                {
+                    yield return Missing(nameof(provider.AccountId));
+                }
+
+                if (string.IsNullOrWhiteSpace(provider.ApiKey))
+                {
+                    yield return Missing(nameof(provider.ApiKey));
+                }
+
+                break;
             // Configuration also accepts a number for an enum, whether or not it stands for anything.
             case { } type when !Enum.IsDefined(type):
                 yield return $"{path}:Type \"{type}\" isn't one of {string.Join(", ", Enum.GetNames<LlmProviderType>())}";

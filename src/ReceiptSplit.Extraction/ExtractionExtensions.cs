@@ -123,6 +123,9 @@ public static class ExtractionExtensions
             case LlmProviderType.OpenAI:
                 http.BaseAddress = new Uri(provider.BaseUrl!.TrimEnd('/') + "/");
                 return new OpenAiClient(http, provider.Name!, provider.Model!);
+            case LlmProviderType.Cloudflare:
+                http.BaseAddress = CloudflareClient.BaseAddress(provider.AccountId!);
+                return new CloudflareClient(http, provider.Name!, provider.Model!);
             default:
                 throw new InvalidOperationException($"Provider {provider.Name} has no known type.");
         }

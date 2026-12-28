@@ -16,12 +16,22 @@ services:
       # The model providers that read receipts, asked in the order of their numbers: the next one takes over when one
       # fails. The names are for the log. A mistake in these settings stops the container, and so does every provider
       # refusing its key or not offering its model. Providers that are only down don't, and the container shows
-      # unhealthy until one answers (see HOSTING.md).
-      Llm__Providers__0__Name: home
-      Llm__Providers__0__Type: OpenAI
-      Llm__Providers__0__BaseUrl: ${LLM_BASE_URL:-http://localhost:8000}
-      Llm__Providers__0__ApiKey: ${LLM_API_KEY:-}
-      Llm__Providers__0__Model: qwen3.8-27b-q4-mtp
+      # unhealthy until one answers (see HOSTING.md). Delete the lines of a provider you don't use.
+      Llm__Providers__0__Name: cloudflare
+      Llm__Providers__0__Type: Cloudflare
+      Llm__Providers__0__AccountId: ${CLOUDFLARE_ACCOUNT_ID:-}
+      Llm__Providers__0__ApiKey: ${CLOUDFLARE_AI_TOKEN:-}
+      Llm__Providers__0__Model: "@cf/qwen/qwen3.8-27b"
+      Llm__Providers__0__Timeout: "00:02:00"
+
+      Llm__Providers__1__Name: home
+      Llm__Providers__1__Type: OpenAI
+      Llm__Providers__1__BaseUrl: ${LLM_BASE_URL:-http://localhost:8000}
+      Llm__Providers__1__ApiKey: ${LLM_API_KEY:-}
+      Llm__Providers__1__Model: qwen3.8-27b-q4-mtp
+      # Long enough for the server to load the model first.
+      Llm__Providers__1__Timeout: "00:10:00"
+
       # The Cloudflare Access application in front of the app: the team domain (myteam.cloudflareaccess.com) and the
       # application's Audience (AUD) tag. The app won't start without both.
       Auth__CloudflareAccess__TeamDomain: ${ACCESS_TEAM_DOMAIN:-}
