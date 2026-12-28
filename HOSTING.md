@@ -93,8 +93,9 @@ AI keeps them only as long as it takes to answer, and doesn't train models on th
 available. One that refuses its token doesn't stop the app while another can be used, so nothing else shows it.
 
 **Updating from a version with one model server.** `Llm__BaseUrl`, `Llm__ApiKey`, `Llm__Model` and `Llm__Timeout` are
-replaced by the list, and the app doesn't start while one of them is set. Take the new `compose.yaml`; the `.env`
-values `LLM_BASE_URL` and `LLM_API_KEY` stay as they are.
+replaced by the list, and the app doesn't start while one of them is set. Take the new `compose.yaml`, then
+either add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` to `.env` or delete the `Llm__Providers__0__…` lines; with
+neither, the app doesn't start. The `.env` values `LLM_BASE_URL` and `LLM_API_KEY` stay as they are.
 
 ## Health
 

@@ -121,7 +121,7 @@ public static class ExtractionExtensions
         switch (provider.Type)
         {
             case LlmProviderType.OpenAI:
-                http.BaseAddress = new Uri(provider.BaseUrl!.TrimEnd('/') + "/");
+                http.BaseAddress = new Uri(provider.BaseUrl!.Trim().TrimEnd('/') + "/");
                 return new OpenAiClient(http, provider.Name!, provider.Model!);
             case LlmProviderType.Cloudflare:
                 http.BaseAddress = CloudflareClient.BaseAddress(provider.AccountId!);

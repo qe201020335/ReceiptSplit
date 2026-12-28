@@ -56,7 +56,8 @@ public sealed class ReceiptReader(
             catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException
                 && !cancellationToken.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Provider {Provider} failed to read a receipt: {Reason}", client.Name, ex.Reason());
+                // Without the stack trace: a used-up quota logs this for every receipt.
+                logger.LogWarning("Provider {Provider} failed to read a receipt: {Reason}", client.Name, ex.Reason());
                 continue;
             }
 

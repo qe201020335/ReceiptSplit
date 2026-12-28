@@ -82,7 +82,7 @@ internal sealed class ModelServerState(ILogger<ModelServerState> logger)
                     provider, result.Reason, consequence);
                 break;
             default:
-                logger.LogInformation("Provider {Provider} is available again: {Reason}", provider, result.Reason);
+                logger.LogInformation("Provider {Provider} is available: {Reason}", provider, result.Reason);
                 break;
         }
     }

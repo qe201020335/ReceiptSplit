@@ -16,6 +16,8 @@ internal sealed class StubHandler(
     {
         var sent = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         Requests.Add((request.Method, request.RequestUri, sent));
-        return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, mediaType) };
+        var content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
+        content.Headers.TryAddWithoutValidation("Content-Type", mediaType);
+        return new HttpResponseMessage(status) { Content = content };
     }
 }

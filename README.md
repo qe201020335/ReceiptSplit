@@ -43,6 +43,6 @@ dotnet run --project src/ReceiptSplit
 Then open <http://localhost:5173>. In Development every request is signed in as `dev@example.com`, an admin
 (`Auth:DevUser` and `Auth:Admins` in `appsettings.Development.json`). The app won't start when the provider
 settings hold a mistake, or when every provider rejects its API key, isn't a model server or doesn't offer its model.
-When a provider is only unreachable, the app starts anyway, but can't read receipts until one answers.
+Providers that are only unreachable don't stop it, but receipts can't be read while none is available.
 
 To host it, see [HOSTING.md](./HOSTING.md).

@@ -76,6 +76,28 @@ public class OpenAiClientTests
         Assert.Contains("no quota left", failure.Message);
     }
 
+    [Fact]
+    public async Task The_configured_model_stands_in_when_the_answer_names_none()
+    {
+        using var http = Http(new StubHandler("""{"choices": [{"message": {"content": "text"}}]}"""));
+
+        var completion = await new OpenAiClient(http, "llama", "my-model").CompleteAsync(TextRequest, Ct);
+
+        Assert.Equal("my-model", completion.Model);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, "Misconfigured")]
+    [InlineData(HttpStatusCode.BadGateway, "Unavailable")]
+    public async Task An_unknown_character_set_is_a_failed_request(HttpStatusCode status, string checkedAs)
+    {
+        using var http = Http(new StubHandler(Answer, "application/json; charset=bogus", status));
+        var client = new OpenAiClient(http, "llama", "my-model");
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.CompleteAsync(TextRequest, Ct));
+        Assert.Equal(checkedAs, (await ModelServerCheck.RunAsync(client, Ct)).Status.ToString());
+    }
+
     private static LlmRequest TextRequest => new("system", "user", Image: null, 10, Temperature: 0, Thinking: false);
 
     private static HttpClient Http(HttpMessageHandler handler) => new(handler) { BaseAddress = new("http://llama.test/") };

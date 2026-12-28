@@ -23,7 +23,7 @@ public class ExtractionExtensionsTests
             ["Llm:Providers:0:Timeout"] = "00:02:00",
             ["Llm:Providers:1:Name"] = "second",
             ["Llm:Providers:1:Type"] = "OpenAI",
-            ["Llm:Providers:1:BaseUrl"] = "http://second.test:8000",
+            ["Llm:Providers:1:BaseUrl"] = "http://second.test:8000 ",
             ["Llm:Providers:1:Model"] = "second-model",
         });
 

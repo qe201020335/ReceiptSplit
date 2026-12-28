@@ -1,5 +1,3 @@
-using System.Net.Http.Json;
-
 namespace ReceiptSplit.Extraction;
 
 /// <summary>
@@ -17,7 +15,7 @@ internal sealed class CloudflareClient(HttpClient http, string name, string mode
             $"models/search?search={Uri.EscapeDataString(Model)}", cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
 
-        var found = await response.Content.ReadFromJsonAsync<SearchResponse>(cancellationToken);
+        var found = await ReadJsonAsync<SearchResponse>(response, cancellationToken);
         return (found?.Result ?? []).Select(m => m.Name).OfType<string>().ToList();
     }
 

@@ -47,6 +47,8 @@ public class LlmSettingsCheckTests
     [InlineData("Type", "7")]
     [InlineData("Timeout", "soon")]
     [InlineData("Timeout", "00:00:00")]
+    [InlineData("Timeout", "20")]
+    [InlineData("Timeout", "600")]
     [InlineData("BaseUrl", "not a url")]
     [InlineData("BaseUrl", "localhost:8000")]
     [InlineData("BaseUrl", "ftp://llama.test")]
@@ -79,6 +81,19 @@ public class LlmSettingsCheckTests
         _settings[First + "Type"] = "openai";
 
         Assert.Empty(FindProblems());
+    }
+
+    [Theory]
+    [InlineData("secret\n")]
+    [InlineData(" secret")]
+    [InlineData("secrét")]
+    public void A_key_that_cant_be_sent_is_a_problem_that_doesnt_show_it(string key)
+    {
+        _settings[First + "ApiKey"] = key;
+
+        var problem = Assert.Single(FindProblems());
+        Assert.Contains(First + "ApiKey", problem);
+        Assert.DoesNotContain(key.Trim(), problem);
     }
 
     [Fact]

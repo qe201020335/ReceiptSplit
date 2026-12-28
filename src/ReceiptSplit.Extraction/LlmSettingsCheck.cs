@@ -14,6 +14,11 @@ internal sealed class LlmSettingsCheck(IConfiguration configuration)
     /// <summary>Settings of the single model server the app had before there was a list.</summary>
     private static readonly string[] RemovedSettings = ["BaseUrl", "ApiKey", "Model", "Timeout"];
 
+    /// <summary>
+    /// Far longer than any model load. Catches a plain number, which .NET reads as days: "600" is 600 days.
+    /// </summary>
+    private static readonly TimeSpan MaxTimeout = TimeSpan.FromHours(1);
+
     /// <summary>One line for the log per problem, or none when the settings are fine.</summary>
     public IReadOnlyList<string> FindProblems()
     {
@@ -66,9 +71,16 @@ internal sealed class LlmSettingsCheck(IConfiguration configuration)
             yield return Missing(nameof(provider.Model));
         }
 
-        if (provider.Timeout <= TimeSpan.Zero)
+        if (provider.Timeout <= TimeSpan.Zero || provider.Timeout > MaxTimeout)
         {
-            yield return $"{path}:Timeout has to be longer than zero";
+            yield return $"{path}:Timeout has to be longer than zero and at most {MaxTimeout.TotalHours:0} hour, "
+                + "written as hh:mm:ss";
+        }
+
+        // Doesn't show the key, since this goes to the log.
+        if (provider.ApiKey?.Any(c => c is <= ' ' or > '~') == true)
+        {
+            yield return $"{path}:ApiKey has a space, a line break or another character that a key can't have";
         }
 
         switch (provider.Type)

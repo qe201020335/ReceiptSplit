@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json.Serialization;
 
 namespace ReceiptSplit.Extraction;
@@ -44,14 +45,14 @@ internal class OpenAiClient(HttpClient http, string name, string model) : ILlmCl
         using var response = await http.PostAsJsonAsync("v1/chat/completions", body, cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
 
-        var completion = await response.Content.ReadFromJsonAsync<ChatCompletionResponse>(cancellationToken);
+        var completion = await ReadJsonAsync<ChatCompletionResponse>(response, cancellationToken);
         stopwatch.Stop();
         var choice = completion?.Choices?.FirstOrDefault()
             ?? throw new HttpRequestException("The model server returned no completion choices.");
 
         return new LlmCompletion(
             choice.Message?.Content ?? "",
-            completion.Model,
+            completion.Model ?? model,
             choice.FinishReason,
             completion.Usage?.PromptTokens,
             completion.Usage?.CompletionTokens,
@@ -64,7 +65,7 @@ internal class OpenAiClient(HttpClient http, string name, string model) : ILlmCl
         using var response = await http.GetAsync("v1/models", cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
 
-        var list = await response.Content.ReadFromJsonAsync<ModelList>(cancellationToken);
+        var list = await ReadJsonAsync<ModelList>(response, cancellationToken);
         // In router mode llama-server also accepts a model's aliases in place of its id.
         return (list?.Data ?? [])
             .SelectMany(m => (m.Aliases ?? []).Prepend(m.Id))
@@ -73,11 +74,25 @@ internal class OpenAiClient(HttpClient http, string name, string model) : ILlmCl
             .ToList();
     }
 
+    /// <exception cref="HttpRequestException">The response names a character set .NET doesn't know.</exception>
+    protected static async Task<T?> ReadJsonAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<T>(cancellationToken);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new HttpRequestException(HttpRequestError.InvalidResponse, ex.Message, ex);
+        }
+    }
+
     protected static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         if (!response.IsSuccessStatusCode)
         {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            // Not as a string: that throws when a proxy's error page names a character set .NET doesn't know.
+            var body = Encoding.UTF8.GetString(await response.Content.ReadAsByteArrayAsync(cancellationToken));
             throw new HttpRequestException(
                 $"The model server returned {(int)response.StatusCode}: {body[..Math.Min(body.Length, 500)]}",
                 inner: null,

@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ReceiptSplit.Extraction;
 using ReceiptSplit.Receipts;
@@ -34,15 +33,30 @@ public class LiveExtractionTests
             await File.ReadAllBytesAsync(Path.Combine(TestPaths.Samples, photo), TestContext.Current.CancellationToken));
         var truth = SampleTruth.For(photo);
 
-        foreach (var client in clients)
-        {
-            var reader = new ReceiptReader(
-                [client],
-                scope.ServiceProvider.GetRequiredService<IOptions<LlmOptions>>(),
-                NullLogger<ReceiptReader>.Instance);
-            var (parsed, completion) = await reader.ReadAsync(image, TestContext.Current.CancellationToken);
+        // Every provider is asked, whether or not the ones before it got the receipt right.
+        await Assert.MultipleAsync(clients.Select(client => (Func<Task>)(() => ReadAsync(client))).ToArray());
 
-            TestContext.Current.TestOutputHelper?.WriteLine(
+        async Task ReadAsync(ILlmClient client)
+        {
+            var output = TestContext.Current.TestOutputHelper;
+            var logger = new ListLogger<ReceiptReader>();
+            var reader = new ReceiptReader(
+                [client], scope.ServiceProvider.GetRequiredService<IOptions<LlmOptions>>(), logger);
+            ReceiptReading reading;
+            try
+            {
+                reading = await reader.ReadAsync(image, TestContext.Current.CancellationToken);
+            }
+            finally
+            {
+                foreach (var entry in logger.Entries)
+                {
+                    output?.WriteLine(entry.Message);
+                }
+            }
+
+            var (parsed, completion) = reading;
+            output?.WriteLine(
                 $"{photo} by {client.Name}: sent {image.Width}×{image.Height} (converted: {image.Converted}), " +
                 $"{completion.PromptTokens} prompt + {completion.CompletionTokens} completion tokens in {completion.Elapsed.TotalSeconds:F1} s\n" +
                 completion.Content);
