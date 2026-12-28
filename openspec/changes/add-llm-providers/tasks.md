@@ -5,14 +5,14 @@ Each numbered group is one commit on the branch `add-llm-providers`. Every commi
 
 ## 1. Separate the model client from reading receipts (no change in behavior)
 
-- [ ] 1.1 Replace `ILlamaClient`/`LlamaClient` with `ILlmClient`/`OpenAiClient` and the `LlmRequest` and `LlmImage`
+- [x] 1.1 Replace `ILlamaClient`/`LlamaClient` with `ILlmClient`/`OpenAiClient` and the `LlmRequest` and `LlmImage`
   records from the design, still set up from today's `LlmOptions`. Rename `FakeLlamaClient` to `FakeLlmClient`, and the
   log level override in `appsettings.json` with the client. Verify with a new `OpenAiClientTests` that the request body
   has the same model, temperature, token limit, `chat_template_kwargs`, prompt and image data URL as before, and that
   the existing `ModelServerCheckTests` pass.
-- [ ] 1.2 Add `ReceiptReader` in Extraction, holding the prompt and the parsing, and use it in `ReceiptExtractor`. Verify
+- [x] 1.2 Add `ReceiptReader` in Extraction, holding the prompt and the parsing, and use it in `ReceiptExtractor`. Verify
   that `ReceiptExtractorTests` and `ReceiptsApiTests` pass with only renames.
-- [ ] 1.3 Update AGENTS.md's Layout, extraction and test helper descriptions to the new names. Verify that
+- [x] 1.3 Update AGENTS.md's Layout, extraction and test helper descriptions to the new names. Verify that
   `grep -rn "LlamaClient" --include=*.cs --include=*.md src tests AGENTS.md` finds nothing.
 
 ## 2. Fall back to the next client

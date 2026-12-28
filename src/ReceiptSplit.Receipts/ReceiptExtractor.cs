@@ -10,7 +10,7 @@ namespace ReceiptSplit.Receipts;
 internal sealed class ReceiptExtractor(
     AppDbContext db,
     ImagePreparer imagePreparer,
-    ILlamaClient llm,
+    ReceiptReader reader,
     IOptions<StorageOptions> storage,
     IOptions<LlmOptions> llmOptions,
     ILogger<ReceiptExtractor> logger)
@@ -45,14 +45,13 @@ internal sealed class ReceiptExtractor(
             receipt.SentImageWidth = image.Width;
             receipt.SentImageHeight = image.Height;
 
-            var completion = await llm.ExtractReceiptAsync(image, cancellationToken);
+            var (parsed, completion) = await reader.ReadAsync(image, cancellationToken);
             receipt.ModelOutput = completion.Content;
             receipt.Model = completion.Model;
             receipt.PromptTokens = completion.PromptTokens;
             receipt.CompletionTokens = completion.CompletionTokens;
             receipt.DurationMs = (long)completion.Elapsed.TotalMilliseconds;
 
-            var parsed = ReceiptOutputParser.Parse(completion.Content);
             receipt.StoreName = parsed.StoreName;
             receipt.PurchaseDate = parsed.PurchaseDate;
             // Rounded to what is stored, so the status below agrees with the totals read back later.

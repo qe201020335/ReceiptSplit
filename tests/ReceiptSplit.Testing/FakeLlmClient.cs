@@ -3,7 +3,7 @@ using ReceiptSplit.Extraction;
 
 namespace ReceiptSplit.Testing;
 
-public sealed class FakeLlamaClient : ILlamaClient
+public sealed class FakeLlmClient : ILlmClient
 {
     public const string ValidOutput = """
         ["BANANAS", null, 1.25, "1.99", null]
@@ -32,6 +32,10 @@ public sealed class FakeLlamaClient : ILlamaClient
 
     public const string ModelName = "fake-model";
 
+    public string Name { get; init; } = "fake";
+
+    public string Model { get; init; } = ModelName;
+
     private volatile TaskCompletionSource _gate = CompletedGate();
 
     public string Content { get; set; } = ValidOutput;
@@ -44,7 +48,7 @@ public sealed class FakeLlamaClient : ILlamaClient
     /// <summary>When set, listing the models throws this, as the startup check does.</summary>
     public Exception? ListFailure { get; set; }
 
-    public ConcurrentQueue<PreparedImage> Requests { get; } = new();
+    public ConcurrentQueue<LlmRequest> Requests { get; } = new();
 
     private int _listCalls;
 
@@ -56,10 +60,10 @@ public sealed class FakeLlamaClient : ILlamaClient
 
     public void Release() => _gate.TrySetResult();
 
-    public async Task<LlmCompletion> ExtractReceiptAsync(PreparedImage image, CancellationToken cancellationToken)
+    public async Task<LlmCompletion> CompleteAsync(LlmRequest request, CancellationToken cancellationToken)
     {
         await _gate.Task.WaitAsync(cancellationToken);
-        Requests.Enqueue(image);
+        Requests.Enqueue(request);
         if (Failure is not null)
         {
             throw Failure;
@@ -68,7 +72,7 @@ public sealed class FakeLlamaClient : ILlamaClient
         return new LlmCompletion(Content, ModelName, "stop", 100, 50, TimeSpan.FromMilliseconds(5));
     }
 
-    public Task<IReadOnlyList<string>> ListModelsAsync(CancellationToken cancellationToken)
+    public Task<IReadOnlyList<string>> FindModelsAsync(CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _listCalls);
         return ListFailure is not null

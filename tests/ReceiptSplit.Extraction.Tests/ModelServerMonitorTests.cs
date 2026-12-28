@@ -9,7 +9,7 @@ public class ModelServerMonitorTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private readonly FakeLlamaClient _llama = new();
+    private readonly FakeLlmClient _llama = new();
 
     private readonly ModelServerState _state = new(NullLogger<ModelServerState>.Instance);
 
@@ -64,11 +64,11 @@ public class ModelServerMonitorTests
     {
         var options = MsOptions.Create(new LlmOptions
         {
-            Model = FakeLlamaClient.ModelName,
+            Model = FakeLlmClient.ModelName,
             BaseUrl = "http://llama.test",
             MonitorInterval = interval,
         });
-        var scopes = new ServiceCollection().AddSingleton<ILlamaClient>(_llama).BuildServiceProvider()
+        var scopes = new ServiceCollection().AddSingleton<ILlmClient>(_llama).BuildServiceProvider()
             .GetRequiredService<IServiceScopeFactory>();
         return new ModelServerMonitor(
             new ModelServerCheck(scopes, options), _state, options, TimeProvider.System,

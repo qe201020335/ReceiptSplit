@@ -19,8 +19,8 @@ src/                              The backend: host → Receipts → Accounts �
                                   Access token checks (JWT bearer), the get-identity lookup and the Access settings
   ReceiptSplit.Data/              Entities, AppDbContext, migrations, Precision (cents and tax rate rounding), Storage
                                   settings
-  ReceiptSplit.Extraction/        Model client, prompt, output parser, promotions, model server check and monitor,
-                                  Llm settings
+  ReceiptSplit.Extraction/        Model client, receipt reader, prompt, output parser, promotions, model server check
+                                  and monitor, Llm settings
 tests/                            xUnit v3 on Microsoft.Testing.Platform, one test project per library
   Directory.Build.props           Test setup for every project whose name ends in .Tests
   ReceiptSplit.Tests/             API tests through the host (Support/ReceiptApiFactory), startup and live model tests
@@ -29,7 +29,7 @@ tests/                            xUnit v3 on Microsoft.Testing.Platform, one te
   ReceiptSplit.Accounts.CloudflareAccess.Tests/
                                   The identity lookup and the Access startup check
   ReceiptSplit.Extraction.Tests/  Tests for Extraction
-  ReceiptSplit.Testing/           Plain library of shared helpers: FakeLlamaClient, AccessTokens, FakeIdentityLookup,
+  ReceiptSplit.Testing/           Plain library of shared helpers: FakeLlmClient, AccessTokens, FakeIdentityLookup,
                                   TestImages, TestPaths, SampleTruth
 receiptsplit.client/              React 19 + TypeScript + Vite 8 + Mantine 9
   src/api.ts                      Types and calls mirroring the DTOs, and sign-in problems
@@ -73,9 +73,10 @@ browser.
 - **Upload → queue → worker.** `ReceiptService.CreateAsync` stores the photo and a `Queued` receipt, then enqueues
   its id on the in-memory `ExtractionQueue`. `ExtractionWorker` processes one receipt at a time (the model server
   has a single slot) and re-queues unfinished receipts on startup; the database status is the source of truth.
-- **One extraction** (`ReceiptExtractor`): prepare the image, call the model, parse, fold promotions, flag taxed
-  lines, check, save. Failures become `Failed` with a plain message from `ExtractionErrors`; never store raw
-  exception text on a receipt.
+- **One extraction** (`ReceiptExtractor`): prepare the image, have `ReceiptReader` read it, fold promotions, flag
+  taxed lines, check, save. `ReceiptReader` holds everything about asking for a receipt (prompt, settings, parsing);
+  `ILlmClient` (`OpenAiClient`) knows nothing about receipts. Failures become `Failed` with a plain message from
+  `ExtractionErrors`; never store raw exception text on a receipt.
 - **Statuses.** `Completed` when all three checks in `ReceiptChecks` pass (lines = subtotal, subtotal + tax = total,
   expected tax within a cent), otherwise `NeedsReview`. Hand edits (`PUT`) and tax rate changes (`PATCH`) recheck
   without calling the model. Actions that would clash with an extraction return `ReceiptActionResult.Busy` (409);
@@ -206,7 +207,7 @@ The app is in use, and its data must be preserved. Migrations are applied at sta
   one of them needs go in `ReceiptSplit.Testing`, as `public` types. A class filter run from the root fails in the
   projects without that class, so name the test project with `--project`.
 - Tests are named as sentences (`Hand_corrections_are_checked_at_the_precision_they_are_stored`). API tests use
-  `ReceiptApiFactory` with `FakeLlamaClient` (`Content`, `Failure`, `Block()`/`Release()`), and images come from
+  `ReceiptApiFactory` with `FakeLlmClient` (`Content`, `Failure`, `Block()`/`Release()`), and images come from
   `TestImages.Create`.
 - `ReceiptApiFactory` runs the real token checks: it signs Access tokens with a generated key (`AccessTokens`), and
   `CreateClient()` sends one for a default member. `CreateClientFor(email)` signs in someone else (the admin is

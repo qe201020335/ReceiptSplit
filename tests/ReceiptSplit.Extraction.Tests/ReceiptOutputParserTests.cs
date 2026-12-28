@@ -8,7 +8,7 @@ public class ReceiptOutputParserTests
     [Fact]
     public void Parses_rows_totals_store_and_date()
     {
-        var parsed = ReceiptOutputParser.Parse(FakeLlamaClient.ValidOutput);
+        var parsed = ReceiptOutputParser.Parse(FakeLlmClient.ValidOutput);
 
         Assert.Equal(
             new[]

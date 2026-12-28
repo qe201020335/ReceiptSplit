@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -15,7 +14,7 @@ public class ModelServerCheckTests
     [Fact]
     public async Task Passes_when_the_server_offers_the_configured_model()
     {
-        var llama = new FakeLlamaClient { Models = { "qwen3.8-27b-q4-mtp" } };
+        var llama = new FakeLlmClient { Models = { "qwen3.8-27b-q4-mtp" } };
 
         var result = await Check(llama, "qwen3.8-27b-q4-mtp").RunAsync(Ct);
 
@@ -25,7 +24,7 @@ public class ModelServerCheckTests
     [Fact]
     public async Task A_model_the_server_doesnt_offer_is_a_wrong_setting()
     {
-        var llama = new FakeLlamaClient { Models = { "qwen3.8-27b" } };
+        var llama = new FakeLlmClient { Models = { "qwen3.8-27b" } };
 
         var result = await Check(llama, "qwen3.8-27b-q4-mtp").RunAsync(Ct);
 
@@ -108,7 +107,7 @@ public class ModelServerCheckTests
             BaseAddress = new Uri("http://llama.test/"),
         };
 
-        var result = await Check(new LlamaClient(http, MsOptions.Create(new LlmOptions()))).RunAsync(Ct);
+        var result = await Check(new OpenAiClient(http, "llama", FakeLlmClient.ModelName)).RunAsync(Ct);
 
         Assert.Equal(ModelServerStatus.Misconfigured, result.Status);
     }
@@ -120,7 +119,7 @@ public class ModelServerCheckTests
     [InlineData("/v1")]
     public async Task A_base_url_that_isnt_http_is_a_wrong_setting_found_without_calling_the_server(string baseUrl)
     {
-        var llama = new FakeLlamaClient();
+        var llama = new FakeLlmClient();
 
         var result = await Check(llama, baseUrl: baseUrl).RunAsync(Ct);
 
@@ -149,37 +148,26 @@ public class ModelServerCheckTests
               {"id": "qwen3.8-27b-q4-mtp", "aliases": ["qwen3.8-27b-q4-mtp", "receipts"]}
             ]}
             """;
-        using var http = new HttpClient(new StubHandler(body)) { BaseAddress = new Uri("http://llama.test/") };
-        var client = new LlamaClient(http, MsOptions.Create(new LlmOptions()));
+        var handler = new StubHandler(body);
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://llama.test/") };
+        var client = new OpenAiClient(http, "llama", FakeLlmClient.ModelName);
 
-        var models = await client.ListModelsAsync(Ct);
+        var models = await client.FindModelsAsync(Ct);
 
         Assert.Equal(["unsloth/Qwen3.8-27B-GGUF:Q4_0", "qwen3.8-27b-q4-mtp", "receipts"], models);
+        Assert.Equal("/v1/models", Assert.Single(handler.Requests).Uri?.AbsolutePath);
     }
 
-    private static FakeLlamaClient FailingWith(Exception failure) => new() { ListFailure = failure };
+    private static FakeLlmClient FailingWith(Exception failure) => new() { ListFailure = failure };
 
-    /// <summary>What <see cref="LlamaClient"/> throws for a failing answer.</summary>
+    /// <summary>What <see cref="OpenAiClient"/> throws for a failing answer.</summary>
     private static HttpRequestException Returned(HttpStatusCode status) =>
         new($"llama-server returned {(int)status}: error", null, status);
 
     private static ModelServerCheck Check(
-        ILlamaClient llama,
-        string model = FakeLlamaClient.ModelName,
+        ILlmClient llama,
+        string model = FakeLlmClient.ModelName,
         string baseUrl = "http://llama.test") => new(
         new ServiceCollection().AddSingleton(llama).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
         MsOptions.Create(new LlmOptions { Model = model, BaseUrl = baseUrl }));
-
-    private sealed class StubHandler(string body, string mediaType = "application/json") : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Assert.Equal("/v1/models", request.RequestUri?.AbsolutePath);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(body, Encoding.UTF8, mediaType),
-            });
-        }
-    }
 }

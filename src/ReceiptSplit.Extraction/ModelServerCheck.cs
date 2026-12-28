@@ -48,7 +48,7 @@ internal sealed class ModelServerCheck(IServiceScopeFactory scopes, IOptions<Llm
             timeout.CancelAfter(Timeout);
             try
             {
-                models = await scope.ServiceProvider.GetRequiredService<ILlamaClient>().ListModelsAsync(timeout.Token);
+                models = await scope.ServiceProvider.GetRequiredService<ILlmClient>().FindModelsAsync(timeout.Token);
             }
             catch (HttpRequestException ex)
             {

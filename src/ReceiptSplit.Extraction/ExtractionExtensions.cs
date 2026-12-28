@@ -9,6 +9,9 @@ namespace ReceiptSplit.Extraction;
 
 public static class ExtractionExtensions
 {
+    /// <summary>Also the last part of the log category appsettings.json quiets.</summary>
+    private const string HttpClientName = "llm";
+
     /// <summary>
     /// Registers the model server settings, the model client, its startup check, the monitor that keeps checking it
     /// and the health check reporting it. Libraries that read receipts call this too, so a second call does nothing.
@@ -23,7 +26,7 @@ public static class ExtractionExtensions
         builder.Services.AddSingleton<ExtractionMarker>();
         builder.Services.AddOptions<LlmOptions>()
             .Bind(builder.Configuration.GetSection(LlmOptions.SectionName));
-        builder.Services.AddHttpClient<ILlamaClient, LlamaClient>((sp, http) =>
+        builder.Services.AddHttpClient(HttpClientName, (sp, http) =>
         {
             var llm = sp.GetRequiredService<IOptions<LlmOptions>>().Value;
             http.BaseAddress = new Uri(llm.BaseUrl.TrimEnd('/') + "/");
@@ -33,6 +36,11 @@ public static class ExtractionExtensions
                 http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", llm.ApiKey);
             }
         });
+        builder.Services.AddTransient<ILlmClient>(sp => new OpenAiClient(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(HttpClientName),
+            "model server",
+            sp.GetRequiredService<IOptions<LlmOptions>>().Value.Model));
+        builder.Services.AddTransient<ReceiptReader>();
         builder.Services.AddSingleton<ModelServerCheck>();
         builder.Services.AddSingleton<ModelServerState>();
         builder.Services.TryAddSingleton(TimeProvider.System);

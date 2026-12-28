@@ -26,12 +26,11 @@ public class LiveExtractionTests
         await using var factory = new ReceiptApiFactory(useFakeLlm: false);
         using var scope = factory.Services.CreateScope();
         var preparer = scope.ServiceProvider.GetRequiredService<ImagePreparer>();
-        var llm = scope.ServiceProvider.GetRequiredService<ILlamaClient>();
+        var reader = scope.ServiceProvider.GetRequiredService<ReceiptReader>();
 
         var image = preparer.Prepare(
             await File.ReadAllBytesAsync(Path.Combine(TestPaths.Samples, photo), TestContext.Current.CancellationToken));
-        var completion = await llm.ExtractReceiptAsync(image, TestContext.Current.CancellationToken);
-        var parsed = ReceiptOutputParser.Parse(completion.Content);
+        var (parsed, completion) = await reader.ReadAsync(image, TestContext.Current.CancellationToken);
 
         TestContext.Current.TestOutputHelper?.WriteLine(
             $"{photo}: sent {image.Width}×{image.Height} (converted: {image.Converted}), " +

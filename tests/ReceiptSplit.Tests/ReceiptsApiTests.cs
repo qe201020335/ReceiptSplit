@@ -60,7 +60,7 @@ public class ReceiptsApiTests
             new ReceiptChecksDto(7.48m, LinesMatchSubtotal: true, Discount: 0m, TotalMatches: true, TaxedSum: 5.49m, ExpectedTax: 0.71m, TaxMatches: true),
             receipt.Checks);
         Assert.Equal(("fake-model", 64, 48), (receipt.Extraction?.Model, receipt.Extraction?.SentImageWidth, receipt.Extraction?.SentImageHeight));
-        Assert.Equal(photo, Assert.Single(factory.Llm.Requests).Data);
+        Assert.Equal(photo, Assert.Single(factory.Llm.Requests).Image!.Data);
 
         Assert.Equal(photo, await client.GetByteArrayAsync($"/api/receipts/{queued.Id}/image", Ct));
         var summaries = await client.GetFromJsonAsync<List<ReceiptSummaryDto>>("/api/receipts", Json, Ct);
@@ -90,7 +90,7 @@ public class ReceiptsApiTests
     public async Task Totals_that_disagree_with_the_lines_need_review()
     {
         await using var factory = new ReceiptApiFactory();
-        factory.Llm.Content = FakeLlamaClient.ValidOutput.Replace("\"s\": \"7.48\"", "\"s\": \"7.84\"");
+        factory.Llm.Content = FakeLlmClient.ValidOutput.Replace("\"s\": \"7.48\"", "\"s\": \"7.84\"");
         using var client = factory.CreateClient();
 
         var receipt = await UploadAndWaitAsync(client, TestImages.Create(64, 48, MagickFormat.Jpeg));
@@ -140,7 +140,7 @@ public class ReceiptsApiTests
     public async Task Promotions_are_linked_and_taxed_with_the_item_they_discount()
     {
         await using var factory = new ReceiptApiFactory();
-        factory.Llm.Content = FakeLlamaClient.PromotionOutput;
+        factory.Llm.Content = FakeLlmClient.PromotionOutput;
         using var client = factory.CreateClient();
 
         var receipt = await UploadAndWaitAsync(client, TestImages.Create(64, 48, MagickFormat.Jpeg));
@@ -157,7 +157,7 @@ public class ReceiptsApiTests
     public async Task Hand_corrections_keep_the_discount_and_reject_a_positive_one()
     {
         await using var factory = new ReceiptApiFactory();
-        factory.Llm.Content = FakeLlamaClient.PromotionOutput;
+        factory.Llm.Content = FakeLlmClient.PromotionOutput;
         using var client = factory.CreateClient();
         var receipt = await UploadAndWaitAsync(client, TestImages.Create(64, 48, MagickFormat.Jpeg));
 
@@ -183,7 +183,7 @@ public class ReceiptsApiTests
     public async Task A_storewide_discount_read_by_the_model_is_taken_off_the_totals()
     {
         await using var factory = new ReceiptApiFactory();
-        factory.Llm.Content = FakeLlamaClient.StorewideDiscountOutput;
+        factory.Llm.Content = FakeLlmClient.StorewideDiscountOutput;
         using var client = factory.CreateClient();
 
         var receipt = await UploadAndWaitAsync(client, TestImages.Create(64, 48, MagickFormat.Jpeg), taxRatePercent: 8.25m);
@@ -258,7 +258,7 @@ public class ReceiptsApiTests
     {
         await using var factory = new ReceiptApiFactory();
         // A misread amount: the lines no longer add up to the printed subtotal.
-        factory.Llm.Content = FakeLlamaClient.ValidOutput.Replace("\"5.49\"", "\"5.09\"");
+        factory.Llm.Content = FakeLlmClient.ValidOutput.Replace("\"5.49\"", "\"5.09\"");
         using var client = factory.CreateClient();
         var receipt = await UploadAndWaitAsync(client, TestImages.Create(64, 48, MagickFormat.Jpeg));
         Assert.Equal(ReceiptStatus.NeedsReview, receipt.Status);
@@ -319,7 +319,7 @@ public class ReceiptsApiTests
     public async Task Extracted_totals_are_checked_at_the_precision_they_are_stored()
     {
         await using var factory = new ReceiptApiFactory();
-        factory.Llm.Content = FakeLlamaClient.ValidOutput.Replace("\"7.48\"", "\"7.481\"");
+        factory.Llm.Content = FakeLlmClient.ValidOutput.Replace("\"7.48\"", "\"7.481\"");
         using var client = factory.CreateClient();
 
         var receipt = await UploadAndWaitAsync(client, TestImages.Create(64, 48, MagickFormat.Jpeg));

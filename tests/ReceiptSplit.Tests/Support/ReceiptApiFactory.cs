@@ -27,7 +27,7 @@ public sealed class ReceiptApiFactory(bool useFakeLlm = true) : WebApplicationFa
 
     public string StorageRoot { get; } = Path.Combine(Path.GetTempPath(), "receiptsplit-tests", Guid.NewGuid().ToString("N"));
 
-    public FakeLlamaClient Llm { get; } = new();
+    public FakeLlmClient Llm { get; } = new();
 
     public FakeIdentityLookup Identities { get; } = new();
 
@@ -76,11 +76,11 @@ public sealed class ReceiptApiFactory(bool useFakeLlm = true) : WebApplicationFa
         if (useFakeLlm)
         {
             // The app checks at startup that the model server offers the configured model.
-            builder.UseSetting("Llm:Model", FakeLlamaClient.ModelName);
+            builder.UseSetting("Llm:Model", FakeLlmClient.ModelName);
             builder.ConfigureTestServices(services =>
             {
-                services.RemoveAll<ILlamaClient>();
-                services.AddSingleton<ILlamaClient>(Llm);
+                services.RemoveAll<ILlmClient>();
+                services.AddSingleton<ILlmClient>(Llm);
             });
         }
     }
