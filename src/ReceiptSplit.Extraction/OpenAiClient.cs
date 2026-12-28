@@ -11,7 +11,7 @@ internal class OpenAiClient(HttpClient http, string name, string model) : ILlmCl
 
     public string Model => model;
 
-    protected HttpClient Http => http;
+    internal HttpClient Http => http;
 
     public async Task<LlmCompletion> CompleteAsync(LlmRequest request, CancellationToken cancellationToken)
     {

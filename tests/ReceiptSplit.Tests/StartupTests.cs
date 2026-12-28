@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
+using ReceiptSplit.Testing;
 using ReceiptSplit.Tests.Support;
 
 namespace ReceiptSplit.Tests;
@@ -27,13 +28,49 @@ public class StartupTests
         Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
     }
 
-    [Fact]
-    public async Task The_app_doesnt_start_with_a_malformed_model_server_url()
+    [Theory]
+    [InlineData("Llm:Providers:0:BaseUrl", "not a url")]
+    [InlineData("Llm:Providers:0:Type", "OpenIA")]
+    [InlineData("Llm:Providers:1:Type", "OpenIA")]
+    [InlineData("Llm:BaseUrl", "http://llm.test")]
+    public async Task The_app_doesnt_start_with_a_mistake_in_the_provider_settings(string setting, string value)
     {
         await using var factory = new ReceiptApiFactory();
-        await using var malformed = factory.WithWebHostBuilder(b => b.UseSetting("Llm:BaseUrl", "not a url"));
+        await using var mistaken = factory.WithWebHostBuilder(b => b.UseSetting(setting, value));
 
-        Assert.Throws<InvalidOperationException>(() => malformed.CreateClient());
+        Assert.Throws<InvalidOperationException>(() => mistaken.CreateClient());
+        Assert.Equal(0, factory.Llm.ListCalls);
+    }
+
+    [Fact]
+    public async Task The_app_doesnt_start_when_every_provider_is_misconfigured()
+    {
+        await using var factory = new ReceiptApiFactory();
+        factory.Llm.Models.Clear();
+        factory.SecondLlm = new FakeLlmClient { Name = "second", Model = "not-offered" };
+
+        Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_app_starts_with_one_provider_misconfigured_while_the_other_is_not(bool otherIsDown)
+    {
+        await using var factory = new ReceiptApiFactory();
+        factory.Llm.Models.Clear();
+        factory.SecondLlm = new FakeLlmClient
+        {
+            Name = "second",
+            ListFailure = otherIsDown
+                ? new HttpRequestException(HttpRequestError.ConnectionError, "Connection refused")
+                : null,
+        };
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/api/receipts", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]

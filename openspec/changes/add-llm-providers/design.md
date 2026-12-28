@@ -95,13 +95,18 @@ public sealed record LlmRequest(
 
 ### The list is validated before any client exists
 `LlmSettingsCheck` returns every problem it finds, and `CheckModelServerAsync()` logs each as critical and returns
-false. It looks for the removed keys in `IConfiguration` (only those with a value) and validates the bound options:
-name, unique name, defined type, model, positive timeout, and what the type requires. The URL check moves there from
-`ModelServerCheck`, for each provider. A value the binder can't convert, such as a misspelled type, throws
-`InvalidOperationException` when the options are first read; the check catches it and reports its message.
+false. It looks for the removed keys in `IConfiguration` (only those with a value) and validates each entry of the
+list: name, unique name, defined type, model, positive timeout, and what the type requires. The URL check moves there
+from `ModelServerCheck`, for each provider.
+
+It binds the entries one at a time instead of reading the bound `LlmOptions`. Found while implementing: when a list
+entry holds a value that can't be converted, such as a misspelled type, .NET leaves the whole entry out of the list
+without an error, so the provider would silently be missing. Binding that entry by itself throws, with a message that
+names the setting. It also gives each problem the entry's real index when the list has gaps.
 
 `IValidateOptions` with `ValidateOnStart` was considered. It runs when the host starts, after the startup checks that
-read the options, and ends in an exception with a stack trace instead of the one plain line the other checks log.
+read the options, and ends in an exception with a stack trace instead of the one plain line the other checks log. It would also see only the
+bound list.
 
 ### One HttpClient per provider, over one shared handler
 `AddExtraction()` registers `IReadOnlyList<ILlmClient>` as a singleton built from the validated options. The number of
@@ -139,9 +144,9 @@ since they describe one server and there can be several.
 - `DurationMs` stays the time of the request whose output was kept.
 
 ### Checks and state per provider
-`ModelServerCheck` takes one `ILlmClient` and returns today's three-state result. Startup and each monitor tick check
-all providers at the same time, so one that hangs delays neither the others' results nor the start beyond the check's
-30 s limit. The monitor stores each result as it arrives. A connection attempt that times out counts as unavailable.
+`ModelServerCheck` takes one `ILlmClient` and returns today's three-state result. Startup checks all providers at the
+same time, so one that hangs doesn't hold up the start beyond the check's 30 s limit. The monitor watches each provider
+on a timer of its own, so one that hangs doesn't delay the others' checks. A connection attempt that times out counts as unavailable.
 
 `ModelServerState` keeps a result per provider name and logs changes per provider. Its combined status, used by
 `/health`, is Available if any provider is, else Unavailable if any is, else Misconfigured: while one is only down,

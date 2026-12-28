@@ -1,7 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace ReceiptSplit.Extraction;
 
@@ -12,7 +10,7 @@ internal enum ModelServerStatus
     /// <summary>Down, restarting, loading a model or not answering: waiting may fix it.</summary>
     Unavailable,
 
-    /// <summary>The settings are wrong (API key, base URL, model), so waiting won't fix it.</summary>
+    /// <summary>The settings are wrong (API key, URL, model), so waiting won't fix it.</summary>
     Misconfigured,
 }
 
@@ -20,57 +18,49 @@ internal enum ModelServerStatus
 internal sealed record ModelServerCheckResult(ModelServerStatus Status, string Reason);
 
 /// <summary>
-/// Checks that the model server can be reached, accepts the API key and offers the configured model, and tells a
-/// server that is only unavailable from settings that are wrong. Without it those mistakes only show up as failed
-/// receipts after someone uploads a photo.
+/// Checks that a provider's model server can be reached, accepts the API key and offers the configured model, and
+/// tells a server that is only unavailable from settings that are wrong. Without it those mistakes only show up as
+/// failed receipts after someone uploads a photo.
 /// </summary>
-internal sealed class ModelServerCheck(IServiceScopeFactory scopes, IOptions<LlmOptions> options)
+internal static class ModelServerCheck
 {
-    /// <summary>Listing models doesn't load one, so it answers quickly even when the server is busy.</summary>
+    /// <summary>Looking for a model doesn't load one, so it answers quickly even when the server is busy.</summary>
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
-    public async Task<ModelServerCheckResult> RunAsync(CancellationToken cancellationToken)
+    public static async Task<ModelServerCheckResult> RunAsync(ILlmClient client, CancellationToken cancellationToken)
     {
-        var llm = options.Value;
-        // Checked before the client is resolved, since configuring it parses the URL and would throw. A value like
-        // localhost:8000 parses as a URL whose scheme is localhost, so the scheme is checked too.
-        if (!Uri.TryCreate(llm.BaseUrl, UriKind.Absolute, out var baseUrl)
-            || baseUrl.Scheme is not ("http" or "https"))
-        {
-            return new(ModelServerStatus.Misconfigured,
-                $"Llm:BaseUrl \"{llm.BaseUrl}\" isn't an absolute http or https URL");
-        }
-
         IReadOnlyList<string> models;
-        await using (var scope = scopes.CreateAsyncScope())
         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
             timeout.CancelAfter(Timeout);
             try
             {
-                models = await scope.ServiceProvider.GetRequiredService<ILlmClient>().FindModelsAsync(timeout.Token);
+                models = await client.FindModelsAsync(timeout.Token);
             }
             catch (HttpRequestException ex)
             {
-                return new(Classify(ex), CouldntList(llm, ex.Message));
+                return new(Classify(ex), CouldntList(ex.Message));
             }
             catch (JsonException)
             {
                 return new(ModelServerStatus.Misconfigured,
-                    CouldntList(llm, "the answer isn't a model list, so it may not be llama-server"));
+                    CouldntList("the answer isn't a model list, so it may not be a model server"));
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
             {
-                return new(ModelServerStatus.Unavailable,
-                    CouldntList(llm, $"no answer within {Timeout.TotalSeconds} s"));
+                // Giving up on connecting ends in a cancellation too, long before the check's own limit.
+                return new(ModelServerStatus.Unavailable, CouldntList(
+                    timeout.IsCancellationRequested ? $"no answer within {Timeout.TotalSeconds} s" : ex.Message));
             }
         }
 
-        return models.Contains(llm.Model)
-            ? new(ModelServerStatus.Available, $"The model server at {llm.BaseUrl} offers the model {llm.Model}")
-            : new(ModelServerStatus.Misconfigured,
-                $"The model server at {llm.BaseUrl} doesn't offer the model {llm.Model}. "
-                + $"It offers: {string.Join(", ", models)}");
+        if (models.Contains(client.Model))
+        {
+            return new(ModelServerStatus.Available, $"it offers the model {client.Model}");
+        }
+
+        var offered = models.Count == 0 ? "" : $". It offers: {string.Join(", ", models)}";
+        return new(ModelServerStatus.Misconfigured, $"it doesn't offer the model {client.Model}{offered}");
     }
 
     /// <summary>
@@ -90,6 +80,5 @@ internal sealed class ModelServerCheck(IServiceScopeFactory scopes, IOptions<Llm
         _ => ModelServerStatus.Unavailable,
     };
 
-    private static string CouldntList(LlmOptions llm, string error) =>
-        $"Couldn't list the models on the model server at {llm.BaseUrl}: {error}";
+    private static string CouldntList(string error) => $"couldn't list its models: {error}";
 }

@@ -5,25 +5,29 @@ using Microsoft.Extensions.Options;
 namespace ReceiptSplit.Extraction;
 
 /// <summary>
-/// Checks the model server every <see cref="LlmOptions.MonitorInterval"/> while the app runs, so its state follows
-/// the server. The first check comes one interval after the startup check, whose result is the first state. A
-/// result never stops the app, whatever it is.
+/// Checks each provider's model server every <see cref="LlmOptions.MonitorInterval"/> while the app runs, so its
+/// state follows the server. The first check comes one interval after the startup check, whose result is the first
+/// state. A result never stops the app, whatever it is.
 /// </summary>
 internal sealed class ModelServerMonitor(
-    ModelServerCheck check,
+    IReadOnlyList<ILlmClient> clients,
     ModelServerState state,
     IOptions<LlmOptions> options,
     TimeProvider time,
     ILogger<ModelServerMonitor> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    /// <summary>Each provider is watched on its own, so one that doesn't answer never delays another's checks.</summary>
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(clients.Select(client => WatchAsync(client, stoppingToken)));
+
+    private async Task WatchAsync(ILlmClient client, CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(options.Value.MonitorInterval, time);
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             try
             {
-                state.Update(await check.RunAsync(stoppingToken));
+                state.Update(client.Name, await ModelServerCheck.RunAsync(client, stoppingToken));
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -32,7 +36,7 @@ internal sealed class ModelServerMonitor(
             catch (Exception ex)
             {
                 // An exception escaping a background service stops the host, which the monitor must never do.
-                logger.LogError(ex, "Checking the model server failed unexpectedly");
+                logger.LogError(ex, "Checking provider {Provider} failed unexpectedly", client.Name);
             }
         }
     }

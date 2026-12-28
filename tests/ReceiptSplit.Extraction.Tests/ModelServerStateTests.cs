@@ -18,9 +18,9 @@ public class ModelServerStateTests
     {
         var state = new ModelServerState(_logger);
 
-        state.Seed(Down);
+        state.Seed("home", Down);
 
-        Assert.Equal(Down, state.Current);
+        Assert.Equal(Down, state["home"]);
         Assert.Empty(_logger.Entries);
     }
 
@@ -29,14 +29,16 @@ public class ModelServerStateTests
     {
         var state = Seeded(Available);
 
-        state.Update(Down);
-        state.Update(Down);
-        state.Update(Down);
+        state.Update("home", Down);
+        state.Update("home", Down);
+        state.Update("home", Down);
 
         var entry = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("home", entry.Message);
         Assert.Contains("Connection refused", entry.Message);
-        Assert.Equal(ModelServerStatus.Unavailable, state.Current.Status);
+        Assert.Contains("Receipts can't be read", entry.Message);
+        Assert.Equal(ModelServerStatus.Unavailable, state.Status);
     }
 
     [Fact]
@@ -44,8 +46,8 @@ public class ModelServerStateTests
     {
         var state = Seeded(Down);
 
-        state.Update(Available);
-        state.Update(Available);
+        state.Update("home", Available);
+        state.Update("home", Available);
 
         Assert.Equal(LogLevel.Information, Assert.Single(_logger.Entries).Level);
     }
@@ -55,7 +57,7 @@ public class ModelServerStateTests
     {
         var state = Seeded(Available);
 
-        state.Update(KeyRejected);
+        state.Update("home", KeyRejected);
 
         var entry = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Error, entry.Level);
@@ -68,16 +70,48 @@ public class ModelServerStateTests
         var state = Seeded(Down);
         var timedOut = new ModelServerCheckResult(ModelServerStatus.Unavailable, "no answer within 30 s");
 
-        state.Update(timedOut);
+        state.Update("home", timedOut);
 
         Assert.Empty(_logger.Entries);
-        Assert.Equal(timedOut, state.Current);
+        Assert.Equal(timedOut, state["home"]);
+    }
+
+    [Fact]
+    public void One_provider_going_down_logs_nothing_about_the_other()
+    {
+        var state = Seeded(Available);
+        state.Seed("cloud", Available);
+
+        state.Update("cloud", Down);
+        state.Update("home", Available);
+
+        var entry = Assert.Single(_logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("cloud", entry.Message);
+        Assert.Contains("Another provider can still read receipts", entry.Message);
+    }
+
+    [Theory]
+    [InlineData(nameof(ModelServerStatus.Available), nameof(ModelServerStatus.Available), "Available")]
+    [InlineData(nameof(ModelServerStatus.Available), nameof(ModelServerStatus.Unavailable), "Available")]
+    [InlineData(nameof(ModelServerStatus.Misconfigured), nameof(ModelServerStatus.Available), "Available")]
+    [InlineData(nameof(ModelServerStatus.Unavailable), nameof(ModelServerStatus.Unavailable), "Unavailable")]
+    [InlineData(nameof(ModelServerStatus.Unavailable), nameof(ModelServerStatus.Misconfigured), "Unavailable")]
+    [InlineData(nameof(ModelServerStatus.Misconfigured), nameof(ModelServerStatus.Misconfigured), "Misconfigured")]
+    public void The_combined_status_says_whether_receipts_can_be_read(string first, string second, string combined)
+    {
+        var state = new ModelServerState(_logger);
+
+        state.Seed("first", new(Enum.Parse<ModelServerStatus>(first), "reason"));
+        state.Seed("second", new(Enum.Parse<ModelServerStatus>(second), "reason"));
+
+        Assert.Equal(Enum.Parse<ModelServerStatus>(combined), state.Status);
     }
 
     private ModelServerState Seeded(ModelServerCheckResult result)
     {
         var state = new ModelServerState(_logger);
-        state.Seed(result);
+        state.Seed("home", result);
         return state;
     }
 }

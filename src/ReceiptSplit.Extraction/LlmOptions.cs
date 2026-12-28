@@ -1,24 +1,46 @@
 namespace ReceiptSplit.Extraction;
 
-/// <summary>Connection and request settings for the OpenAI-compatible llama-server.</summary>
+/// <summary>The model providers, and the settings they share.</summary>
 public sealed class LlmOptions
 {
     public const string SectionName = "Llm";
-
-    public string BaseUrl { get; set; } = "http://localhost:8000";
-
-    public string? ApiKey { get; set; }
-
-    public string Model { get; set; } = "qwen3.8-27b-q4-mtp";
 
     /// <summary>llama.cpp's default image token cap for Qwen vision models; one token covers 32×32 px.</summary>
     public int MaxImageTokens { get; set; } = 4096;
 
     public int MaxOutputTokens { get; set; } = 4096;
 
-    /// <summary>Covers a cold model load plus waiting behind other requests on the shared server.</summary>
-    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(10);
-
-    /// <summary>How often the running app checks the model server, which the health endpoint reports.</summary>
+    /// <summary>How often the running app checks each provider, which the health endpoint reports.</summary>
     public TimeSpan MonitorInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Asked in this order. appsettings.json leaves it empty: configuration merges lists by position, so an entry
+    /// there would mix with the first one a deployment sets.
+    /// </summary>
+    public List<LlmProviderOptions> Providers { get; set; } = [];
+}
+
+/// <summary>Which API a provider has, and so which client calls it.</summary>
+public enum LlmProviderType
+{
+    /// <summary>OpenAI's API at a URL of its own, such as llama-server.</summary>
+    OpenAI,
+}
+
+/// <summary>Settings are nullable so that <see cref="LlmSettingsCheck"/> can report the missing ones.</summary>
+public sealed class LlmProviderOptions
+{
+    /// <summary>What the logs call it.</summary>
+    public string? Name { get; set; }
+
+    public LlmProviderType? Type { get; set; }
+
+    public string? BaseUrl { get; set; }
+
+    public string? ApiKey { get; set; }
+
+    public string? Model { get; set; }
+
+    /// <summary>For one receipt. Covers a cold model load plus waiting behind other requests on a shared server.</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(10);
 }

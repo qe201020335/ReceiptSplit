@@ -20,15 +20,27 @@ It has been tuned on receipts from Costco and T&T but should work with any gener
 
 ## Running it
 
-With the .NET 10 SDK and Node.js installed, and the model server set in `src/ReceiptSplit/appsettings.json`:
+With the .NET 10 SDK and Node.js installed, set the model server once, in your user secrets:
+
+```sh
+cd src/ReceiptSplit
+dotnet user-secrets set Llm:Providers:0:Name home
+dotnet user-secrets set Llm:Providers:0:Type OpenAI
+dotnet user-secrets set Llm:Providers:0:BaseUrl http://localhost:8000
+dotnet user-secrets set Llm:Providers:0:Model qwen3.8-27b-q4-mtp
+dotnet user-secrets set Llm:Providers:0:ApiKey <key>   # only if the server wants one
+```
+
+Add another provider as `Llm:Providers:1:…`; it reads the receipts the first one can't. Then run the app from the
+repository root:
 
 ```sh
 dotnet run --project src/ReceiptSplit
 ```
 
 Then open <http://localhost:5173>. In Development every request is signed in as `dev@example.com`, an admin
-(`Auth:DevUser` and `Auth:Admins` in `appsettings.Development.json`). The app won't start when the model server
-settings are wrong: the server rejects the API key, the URL isn't llama-server, or the configured model isn't
-offered. When the server is only unreachable, the app starts anyway, but can't read receipts until it answers.
+(`Auth:DevUser` and `Auth:Admins` in `appsettings.Development.json`). The app won't start when the provider
+settings hold a mistake, or when every provider rejects its API key, isn't a model server or doesn't offer its model.
+When a provider is only unreachable, the app starts anyway, but can't read receipts until one answers.
 
 To host it, see [HOSTING.md](./HOSTING.md).

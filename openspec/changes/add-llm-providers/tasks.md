@@ -35,17 +35,17 @@ Each numbered group is one commit on the branch `add-llm-providers`. Every commi
 
 ## 3. Configure a list of providers
 
-- [ ] 3.1 Add `Llm:Providers` (`LlmProviderOptions`, `LlmProviderType`) and remove the single server's settings. Register
+- [x] 3.1 Add `Llm:Providers` (`LlmProviderOptions`, `LlmProviderType`) and remove the single server's settings. Register
   the clients as a singleton list over the named `llm` HttpClient, with the 10 s connect timeout. Ship an empty list in
   `appsettings.json`, and configure one provider in `ReceiptApiFactory`. Verify with a registration test that two
   providers give two clients in order, each with its own base address, key, model and timeout, and that the connect
   timeout is set on the handler.
-- [ ] 3.2 Add `LlmSettingsCheck` and run it first in `CheckModelServerAsync()`. Verify with `LlmSettingsCheckTests`, one
+- [x] 3.2 Add `LlmSettingsCheck` and run it first in `CheckModelServerAsync()`. Verify with `LlmSettingsCheckTests`, one
   test per problem: empty list; missing and duplicate name; missing, misspelled and numeric undefined type; missing
   model; zero timeout; `OpenAI` without a base URL and with `not a url`, `localhost:8000` and `ftp://host`; each removed
   setting with a value; and removed settings that are empty being ignored. Add `StartupTests` for an empty list, a
   misspelled type and `Llm:BaseUrl`.
-- [ ] 3.3 Check every provider at the same time at startup and on each monitor tick, and keep a state per provider with
+- [x] 3.3 Check every provider at the same time at startup and on each monitor tick, and keep a state per provider with
   the design's combined status. Verify with:
   - `ModelServerStateTests`: changes are logged per provider with its name, and the combined status for each mix of two
     states
@@ -54,7 +54,7 @@ Each numbered group is one commit on the branch `add-llm-providers`. Every commi
     doesn't, and is logged as an error; one or both unavailable don't
   - `HealthTests`: one of two available is `Healthy`; unavailable plus misconfigured is `Degraded`; the body never holds
     a provider name
-- [ ] 3.4 Update `compose.yaml` for the list with only the `OpenAI` provider, README's setup (user secrets commands), and
+- [x] 3.4 Update `compose.yaml` for the list with only the `OpenAI` provider, README's setup (user secrets commands), and
   AGENTS.md's startup check, health and settings text. Verify that `docker compose config` shows the provider's
   variables, and that the README commands start the app in Development with a scratch user secrets id or environment.
 

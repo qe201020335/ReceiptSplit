@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Protocols;
@@ -28,6 +29,9 @@ public sealed class ReceiptApiFactory(bool useFakeLlm = true) : WebApplicationFa
     public string StorageRoot { get; } = Path.Combine(Path.GetTempPath(), "receiptsplit-tests", Guid.NewGuid().ToString("N"));
 
     public FakeLlmClient Llm { get; } = new();
+
+    /// <summary>A second provider, asked after <see cref="Llm"/>. None unless set before the app starts.</summary>
+    public FakeLlmClient? SecondLlm { get; set; }
 
     public FakeIdentityLookup Identities { get; } = new();
 
@@ -75,12 +79,24 @@ public sealed class ReceiptApiFactory(bool useFakeLlm = true) : WebApplicationFa
 
         if (useFakeLlm)
         {
-            // The app checks at startup that the model server offers the configured model.
-            builder.UseSetting("Llm:Model", FakeLlmClient.ModelName);
+            // The app loads the developer's user secrets in Development, and the tests shouldn't depend on them.
+            builder.ConfigureAppConfiguration(configuration =>
+            {
+                foreach (var secrets in configuration.Sources.OfType<JsonConfigurationSource>()
+                    .Where(source => source.Path == "secrets.json").ToList())
+                {
+                    configuration.Sources.Remove(secrets);
+                }
+            });
+            // For the settings check; the fakes below take the place of the client made from it.
+            builder.UseSetting("Llm:Providers:0:Name", Llm.Name);
+            builder.UseSetting("Llm:Providers:0:Type", "OpenAI");
+            builder.UseSetting("Llm:Providers:0:BaseUrl", "http://llm.test");
+            builder.UseSetting("Llm:Providers:0:Model", Llm.Model);
             builder.ConfigureTestServices(services =>
             {
-                services.RemoveAll<ILlmClient>();
-                services.AddSingleton<ILlmClient>(Llm);
+                services.RemoveAll<IReadOnlyList<ILlmClient>>();
+                services.AddSingleton<IReadOnlyList<ILlmClient>>(SecondLlm is null ? [Llm] : [Llm, SecondLlm]);
             });
         }
     }
