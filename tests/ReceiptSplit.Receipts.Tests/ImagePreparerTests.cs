@@ -17,7 +17,7 @@ public class ImagePreparerTests
         var original = TestImages.Create(120, 80, MagickFormat.Jpeg, exifOrientation: 6);
         using (var check = new MagickImage(original))
         {
-            Assert.Equal(OrientationType.RightTop, check.Orientation);
+            Assert.Equal(Orientation.RightTop, check.Orientation);
         }
 
         var prepared = _preparer.Prepare(original);
