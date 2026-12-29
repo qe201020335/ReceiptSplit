@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.VisualStudio.JavaScript.Sdk/1.0.6578810">
+<Project Sdk="Microsoft.VisualStudio.JavaScript.Sdk/1.0.7871501">
   <PropertyGroup>
     <StartupCommand>npm run dev</StartupCommand>
     <!-- Vite only builds when publishing; normal builds just restore npm packages. -->
