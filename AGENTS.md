@@ -19,8 +19,8 @@ src/                              The backend: host → Receipts → Accounts �
                                   Access token checks (JWT bearer), the get-identity lookup and the Access settings
   ReceiptSplit.Data/              Entities, AppDbContext, migrations, Precision (cents and tax rate rounding), Storage
                                   settings
-  ReceiptSplit.Extraction/        Model client, prompt, output parser, promotions, model server check and monitor,
-                                  Llm settings
+  ReceiptSplit.Extraction/        Model client, receipt reader, prompt, output parser, promotions, model server check
+                                  and monitor, Llm settings
 tests/                            xUnit v3 on Microsoft.Testing.Platform, one test project per library
   Directory.Build.props           Test setup for every project whose name ends in .Tests
   ReceiptSplit.Tests/             API tests through the host (Support/ReceiptApiFactory), startup and live model tests
@@ -29,7 +29,7 @@ tests/                            xUnit v3 on Microsoft.Testing.Platform, one te
   ReceiptSplit.Accounts.CloudflareAccess.Tests/
                                   The identity lookup and the Access startup check
   ReceiptSplit.Extraction.Tests/  Tests for Extraction
-  ReceiptSplit.Testing/           Plain library of shared helpers: FakeLlamaClient, AccessTokens, FakeIdentityLookup,
+  ReceiptSplit.Testing/           Plain library of shared helpers: FakeLlmClient, AccessTokens, FakeIdentityLookup,
                                   TestImages, TestPaths, SampleTruth
 receiptsplit.client/              React 19 + TypeScript + Vite 8 + Mantine 9
   src/api.ts                      Types and calls mirroring the DTOs, and sign-in problems
@@ -73,9 +73,14 @@ browser.
 - **Upload → queue → worker.** `ReceiptService.CreateAsync` stores the photo and a `Queued` receipt, then enqueues
   its id on the in-memory `ExtractionQueue`. `ExtractionWorker` processes one receipt at a time (the model server
   has a single slot) and re-queues unfinished receipts on startup; the database status is the source of truth.
-- **One extraction** (`ReceiptExtractor`): prepare the image, call the model, parse, fold promotions, flag taxed
-  lines, check, save. Failures become `Failed` with a plain message from `ExtractionErrors`; never store raw
-  exception text on a receipt.
+- **One extraction** (`ReceiptExtractor`): prepare the image, have `ReceiptReader` read it, fold promotions, flag
+  taxed lines, check, save. `ReceiptReader` holds everything about asking for a receipt (prompt, settings, parsing,
+  provider order); `ILlmClient` (`OpenAiClient`, `CloudflareClient`) knows nothing about receipts. Failures become
+  `Failed` with a plain message from `ExtractionErrors`; never store raw exception text on a receipt.
+- **Providers.** `Llm:Providers` is an ordered list. `ReceiptReader` starts from the first for every receipt, and
+  moves on when a request fails or the output has no lines or was cut off, never because the totals don't add up.
+  `appsettings.json` keeps the list empty, because .NET merges lists by index and an entry there would mix with a
+  deployment's first one. Each entry's `Type` (`LlmProviderType`) picks its client.
 - **Statuses.** `Completed` when all three checks in `ReceiptChecks` pass (lines = subtotal, subtotal + tax = total,
   expected tax within a cent), otherwise `NeedsReview`. Hand edits (`PUT`) and tax rate changes (`PATCH`) recheck
   without calling the model. Actions that would clash with an extraction return `ReceiptActionResult.Busy` (409);
@@ -88,18 +93,19 @@ browser.
 - **Business logic lives in `ReceiptService`**, not in the controller, so other entry points can reuse it.
 - **Startup checks.** `Program.cs` exits with code 1 when one fails. `CheckAccountSettingsAsync()` refuses
   `Auth:DevUser` outside Development. `CheckCloudflareAccessAsync()` needs the team domain and audience and fetches
-  Access's keys, unless the development user signs requests in. `CheckModelServerAsync()` lists the models (`GET
-  /v1/models`, which doesn't load one), and `ModelServerCheck` sorts the result into `Available`, `Unavailable`
-  (connection or DNS failures, no answer in 30 s, 5xx, 408, 429) or `Misconfigured` (a `Llm:BaseUrl` that isn't
-  http(s), TLS or non-HTTP answers, other 4xx such as a rejected API key, a body that isn't a model list, or no
-  `Llm:Model` by id or alias). Only `Misconfigured` stops the start; a server that is only down logs a warning.
-  `ReceiptApiFactory` sets `Llm:Model` to the fake client's model for this. The result is the first state of
-  `ModelServerMonitor`, which runs the same check every `Llm:MonitorInterval`, logs only when the status changes,
-  and never stops the app.
-- **Health.** `GET /health` reports the monitor's last result: `200 Healthy` when the model server is available,
-  `503 Degraded` while it is unavailable, `503 Unhealthy` when its settings broke after a good start. The body is
-  only that word. It never contacts the model server and needs no sign-in, for Docker's `HEALTHCHECK` on
-  localhost.
+  Access's keys, unless the development user signs requests in. `CheckModelServerAsync()` first runs
+  `LlmSettingsCheck`, which finds mistakes in `Llm:Providers` without calling anyone (it reads the raw configuration,
+  since .NET silently drops a list entry it can't bind) and refuses the settings from before the list, such as
+  `Llm:BaseUrl`. Then `ModelServerCheck` looks for each provider's model (`GET /v1/models`, or Workers AI's model
+  search, which don't load one), and sorts the result into `Available`, `Unavailable` (connection or DNS failures, no
+  answer in 30 s, 5xx, 408, 429) or `Misconfigured` (TLS or non-HTTP answers, other 4xx such as a rejected API key, a
+  body that isn't a model list, or no such model by id or alias). The start stops only when every provider is
+  `Misconfigured`; otherwise one logs an error, and one that is only down a warning. The results are the first states
+  of `ModelServerState`, which `ModelServerMonitor` updates by checking each provider every `Llm:MonitorInterval`. It
+  logs only when a provider's status changes, and never stops the app.
+- **Health.** `GET /health` reports the monitor's last results: `200 Healthy` when any provider is available, else
+  `503 Degraded` while any is unavailable, else `503 Unhealthy`. The body is only that word. It never contacts a
+  provider and needs no sign-in, for Docker's `HEALTHCHECK` on localhost.
 - **Logging is Serilog, console only**: the container's stdout is the log, so there is no file sink. Levels live
   in the `Serilog` section of `appsettings.json` (`MinimumLevel`), not in `Logging`, which nothing reads any more.
   The overrides quiet the health check service and the model client's HttpClient, which would otherwise log on
@@ -107,7 +113,7 @@ browser.
 - **Sign-in comes from Cloudflare Access.** The app is deployed behind it and never signs anyone in itself. Every
   request needs the token Access adds in `Cf-Access-Jwt-Assertion`, checked by the JWT bearer handler (signature
   against Access's key set, issuer, audience, expiry); the plain email header is never trusted. Only
-  `ReceiptSplit.Accounts.CloudflareAccess` knows about Cloudflare. A different proxy would be another library
+  `ReceiptSplit.Accounts.CloudflareAccess` knows about Cloudflare Access. A different proxy would be another library
   beside it, implementing `IIdentityLookup`.
 - **Accounts** (`ReceiptSplit.Accounts`). Users have the app's own ids and are linked to the provider's stable
   account id through `ExternalIdentities`, never matched by email alone. The account middleware (`UseAccounts`)
@@ -152,8 +158,9 @@ browser.
 
 ### The model
 
-The endpoint is llama.cpp's OpenAI-compatible `llama-server`, developed against Qwen3.8 27B on a shared LAN
-server. What was learned from real receipts:
+The prompt was developed against Qwen3.8 27B on llama.cpp's OpenAI-compatible `llama-server`, a shared LAN server.
+Cloudflare Workers AI runs the same model family (`@cf/qwen/qwen3.8-27b`) and takes the same request. Its free daily
+quota covers about 30 receipts, so keep tests against it small. What was learned from real receipts:
 
 - The prompt in `ExtractionPrompt` was validated on real Costco and T&T photos, and its `d` (storewide discount
   percentage) field on a Target photo. Change it only with evidence from sample outputs.
@@ -186,8 +193,8 @@ The app is in use, and its data must be preserved. Migrations are applied at sta
 - Projects enforce the layers: the host only holds `Program.cs`, the controllers and their DTOs; business logic goes
   in `ReceiptSplit.Receipts` (or a new domain library); Data and Extraction don't reference each other or anything
   above them. Accounts references only Data, never Receipts, and Receipts uses it only for `Actor`. Apart from the
-  host wiring it in, nothing outside `ReceiptSplit.Accounts.CloudflareAccess` names Cloudflare or references the JWT
-  bearer package.
+  host wiring it in, nothing outside `ReceiptSplit.Accounts.CloudflareAccess` names Cloudflare Access or references
+  the JWT bearer package.
 - Types in the libraries are `internal` unless another production project uses them. `Directory.Build.props` shows
   each project's internals to its own `<project>.Tests`, so tests don't need anything public. The generated
   migrations stay `public`, as `dotnet ef` writes them.
@@ -206,13 +213,13 @@ The app is in use, and its data must be preserved. Migrations are applied at sta
   one of them needs go in `ReceiptSplit.Testing`, as `public` types. A class filter run from the root fails in the
   projects without that class, so name the test project with `--project`.
 - Tests are named as sentences (`Hand_corrections_are_checked_at_the_precision_they_are_stored`). API tests use
-  `ReceiptApiFactory` with `FakeLlamaClient` (`Content`, `Failure`, `Block()`/`Release()`), and images come from
+  `ReceiptApiFactory` with `FakeLlmClient` (`Content`, `Failure`, `Block()`/`Release()`), and images come from
   `TestImages.Create`.
 - `ReceiptApiFactory` runs the real token checks: it signs Access tokens with a generated key (`AccessTokens`), and
   `CreateClient()` sends one for a default member. `CreateClientFor(email)` signs in someone else (the admin is
-  `ReceiptApiFactory.AdminEmail`), `CreateClientWithToken` sends any token or none, `Identities`
-  (`FakeIdentityLookup`) decides what each person's identity lookup returns, and `Clock` moves the account cache's
-  time.
+  `ReceiptApiFactory.AdminEmail`), `SecondLlm` adds a second model provider, `CreateClientWithToken` sends any token
+  or none, `Identities` (`FakeIdentityLookup`) decides what each person's identity lookup returns, and `Clock` moves
+  the account cache's time.
 
 ## Frontend conventions
 

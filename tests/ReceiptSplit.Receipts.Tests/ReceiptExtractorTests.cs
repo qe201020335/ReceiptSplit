@@ -41,15 +41,14 @@ public sealed class ReceiptExtractorTests : IAsyncLifetime
             await other.Receipts.Where(r => r.Id == receipt.Id).ExecuteDeleteAsync(Ct);
         });
         await using var db = NewDb(deleteFirst);
-        var llm = new FakeLlamaClient();
+        var llm = new FakeLlmClient();
         var llmOptions = MsOptions.Create(new LlmOptions());
 
         await new ReceiptExtractor(
                 db,
                 new ImagePreparer(llmOptions),
-                llm,
+                new ReceiptReader([llm], llmOptions, NullLogger<ReceiptReader>.Instance),
                 MsOptions.Create(new StorageOptions { Root = Path.GetTempPath() }),
-                llmOptions,
                 NullLogger<ReceiptExtractor>.Instance)
             .RunAsync(receipt.Id, Ct);
 

@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using ReceiptSplit.Testing;
 using ReceiptSplit.Tests.Support;
 
 namespace ReceiptSplit.Tests;
@@ -82,10 +83,32 @@ public class HealthTests
         Assert.Equal(before, factory.Llm.ListCalls);
     }
 
+    [Fact]
+    public async Task One_available_provider_is_enough_to_be_healthy()
+    {
+        await using var factory = new ReceiptApiFactory();
+        factory.Llm.ListFailure = new HttpRequestException(HttpRequestError.ConnectionError, "Connection refused");
+        factory.SecondLlm = new FakeLlmClient { Name = "second" };
+        using var client = factory.CreateClient();
+
+        await AssertHealthAsync(client, HttpStatusCode.OK, "Healthy");
+    }
+
+    [Fact]
+    public async Task One_provider_down_and_the_other_misconfigured_is_degraded()
+    {
+        await using var factory = new ReceiptApiFactory();
+        factory.Llm.ListFailure = new HttpRequestException(HttpRequestError.ConnectionError, "Connection refused");
+        factory.SecondLlm = new FakeLlmClient { Name = "second", Model = "not-offered" };
+        using var client = factory.CreateClient();
+
+        await AssertHealthAsync(client, HttpStatusCode.ServiceUnavailable, "Degraded");
+    }
+
     private static WebApplicationFactory<Program> WithMonitorInterval(ReceiptApiFactory factory, TimeSpan interval) =>
         factory.WithWebHostBuilder(b => b.UseSetting("Llm:MonitorInterval", interval.ToString()));
 
-    /// <summary>The body is the status word alone: no URL, model name or error text.</summary>
+    /// <summary>The body is the status word alone: no URL, provider or model name or error text.</summary>
     private static async Task AssertHealthAsync(HttpClient client, HttpStatusCode status, string body)
     {
         using var response = await client.GetAsync("/health", Ct);

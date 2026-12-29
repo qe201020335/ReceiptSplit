@@ -1,7 +1,7 @@
 # Hosting ReceiptSplit
 
 Deploying needs only `compose.yaml` and a `.env` file next to it: the image is built and published by CI, and the
-compose file's comments list the other settings, such as the model server. The app runs behind Cloudflare Access.
+compose file's comments list the other settings. The app runs behind Cloudflare Access.
 
 ## Cloudflare Access
 
@@ -61,12 +61,48 @@ the app and clear the email in the database by hand, then start it again:
 sqlite3 data/receiptsplit.db "UPDATE Users SET Email = NULL WHERE Email = 'admin@example.com';"
 ```
 
+## Model providers
+
+Receipts are read by a vision model, which the app reaches through one or more providers. It asks them in the order
+of their numbers in `compose.yaml`, and the next one takes over when one can't be reached, refuses the request, takes
+too long or gives an answer without receipt lines. Totals that don't add up don't count as a failure: such a receipt
+needs review, whoever read it.
+
+`compose.yaml` lists two, set in the `.env` file:
+
+| `.env` | Provider | What it is |
+|---|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | `cloudflare` | The Cloudflare account's id |
+| `CLOUDFLARE_AI_TOKEN` | `cloudflare` | An API token for Workers AI |
+| `LLM_BASE_URL` | `home` | Your own [llama.cpp][llama] server's URL, without `/v1` |
+| `LLM_API_KEY` | `home` | Its API key, if it has one |
+
+To use only one of them, delete the other's `Llm__Providers__…` lines from `compose.yaml`. Any other server with
+OpenAI's API works like `home`, with its own number, a name nothing else has and `Type: OpenAI`.
+
+**Cloudflare Workers AI.** The account id and the token both come from the Workers AI page of the Cloudflare
+dashboard, under [Use REST API][workers-ai-rest]; a token made elsewhere needs the Workers AI Read and Edit
+permissions. The [free plan][workers-ai-pricing] covers 10,000 neurons a day, about 30 receipts, and starts over at
+00:00 UTC. When it's used up, Cloudflare refuses requests and the next provider reads the receipts. Everything on the
+same account shares it, including a staging copy of the app.
+
+With this provider, the photos of everyone's receipts are sent to Cloudflare. It [says][workers-ai-data] that Workers
+AI keeps them only as long as it takes to answer, and doesn't train models on them.
+
+**After changing a provider's settings**, read `docker compose logs`: a line per provider says whether it is
+available. One that refuses its token doesn't stop the app while another can be used, so nothing else shows it.
+
+**Updating from a version with one model server.** `Llm__BaseUrl`, `Llm__ApiKey`, `Llm__Model` and `Llm__Timeout` are
+replaced by the list, and the app doesn't start while one of them is set. Take the new `compose.yaml`, then
+either add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` to `.env` or delete the `Llm__Providers__0__…` lines; with
+neither, the app doesn't start. The `.env` values `LLM_BASE_URL` and `LLM_API_KEY` stay as they are.
+
 ## Health
 
-The app checks the model server when it starts and every 30 seconds after (`Llm__MonitorInterval`), and the image's
-health check asks the app for the result. `docker ps` shows the container as healthy while receipts can be read,
-and unhealthy while they can't. Docker only marks the container: it doesn't restart it, and the app keeps serving
-receipts, edits and splits.
+The app checks every provider when it starts and every 30 seconds after (`Llm__MonitorInterval`), and the image's
+health check asks the app for the result. `docker ps` shows the container as healthy while at least one provider is
+available, and unhealthy while none is. Docker only marks the container: it doesn't restart it, and the app keeps
+serving receipts, edits and splits.
 
 To see why a container is unhealthy:
 
@@ -78,21 +114,27 @@ Its log ends with what the app answered:
 
 | Answer | Meaning | What to do |
 |---|---|---|
-| `Healthy` | The model server answers and offers the model | Nothing |
-| `Degraded` | The model server is down, restarting or not answering | Wait; the container turns healthy on its own once the server answers |
-| `Unhealthy` | The model server's settings stopped working after a good start, such as an API key changed on the server | Read `docker compose logs`, which name the problem once, then fix the settings |
+| `Healthy` | At least one provider answers and offers its model | Nothing |
+| `Degraded` | No provider is available, and at least one is down, restarting or not answering | Wait; the container turns healthy on its own once one answers |
+| `Unhealthy` | Every provider's settings stopped working after a good start, such as an API key changed on the server | Read `docker compose logs`, which name each problem once, then fix the settings |
 
-**A container that keeps restarting** has model server settings that are wrong from the start: the server rejects
-the API key, `LLM_BASE_URL` isn't llama-server, or the model isn't offered. The app logs one fatal line saying which
-and exits, and `restart: unless-stopped` starts it again. `docker compose logs` shows the line. A server that is
-only down doesn't stop the app.
+The checks can't see Cloudflare's daily quota. Once it is used up, the container still shows as healthy, and receipts
+fail if the other provider is down too. The log then names each provider and why it failed.
 
-Receipts uploaded while the model server is down end as failed. Once the container is healthy, run extraction on
-them again.
+**A container that keeps restarting** has provider settings that are wrong from the start: a setting is missing or
+mistyped, or every provider rejects its API key, isn't a model server or doesn't offer its model. The app logs a fatal
+line for each problem and exits, and `restart: unless-stopped` starts it again. `docker compose logs` shows the lines.
+Providers that are only down don't stop the app.
+
+Receipts uploaded while no provider can read them end as failed. Run extraction on them again later.
 
 The app answers the health check at `/health` without a sign-in, so Docker's probe can reach it inside the
 container. Through Cloudflare, Access still asks for a sign-in on that path like any other. An outside monitor would
 need an Access bypass policy for `/health` or a service token. The answer is only the one word, with no URL or error
 text.
 
+[llama]: https://github.com/ggml-org/llama.cpp
+[workers-ai-rest]: https://developers.cloudflare.com/workers-ai/get-started/rest-api/
+[workers-ai-pricing]: https://developers.cloudflare.com/workers-ai/platform/pricing/
+[workers-ai-data]: https://developers.cloudflare.com/workers-ai/platform/data-usage/
 [access]: https://developers.cloudflare.com/cloudflare-one/applications/configure-apps/self-hosted-public-app/

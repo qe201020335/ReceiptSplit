@@ -10,9 +10,8 @@ namespace ReceiptSplit.Receipts;
 internal sealed class ReceiptExtractor(
     AppDbContext db,
     ImagePreparer imagePreparer,
-    ILlamaClient llm,
+    ReceiptReader reader,
     IOptions<StorageOptions> storage,
-    IOptions<LlmOptions> llmOptions,
     ILogger<ReceiptExtractor> logger)
 {
     public async Task RunAsync(Guid receiptId, CancellationToken cancellationToken)
@@ -45,14 +44,14 @@ internal sealed class ReceiptExtractor(
             receipt.SentImageWidth = image.Width;
             receipt.SentImageHeight = image.Height;
 
-            var completion = await llm.ExtractReceiptAsync(image, cancellationToken);
+            var reading = await reader.ReadAsync(image, cancellationToken);
+            var (parsed, completion) = reading;
             receipt.ModelOutput = completion.Content;
             receipt.Model = completion.Model;
             receipt.PromptTokens = completion.PromptTokens;
             receipt.CompletionTokens = completion.CompletionTokens;
             receipt.DurationMs = (long)completion.Elapsed.TotalMilliseconds;
 
-            var parsed = ReceiptOutputParser.Parse(completion.Content);
             receipt.StoreName = parsed.StoreName;
             receipt.PurchaseDate = parsed.PurchaseDate;
             // Rounded to what is stored, so the status below agrees with the totals read back later.
@@ -89,7 +88,7 @@ internal sealed class ReceiptExtractor(
                 receipt.Status = ReceiptStatus.Failed;
                 receipt.Error = "The model output contained no receipt lines.";
             }
-            else if (completion.FinishReason == "length")
+            else if (reading.CutOff)
             {
                 receipt.Status = ReceiptStatus.NeedsReview;
                 receipt.Error = "The model output was cut off at the output token limit.";
@@ -103,7 +102,7 @@ internal sealed class ReceiptExtractor(
         {
             logger.LogWarning(ex, "Extraction failed for receipt {ReceiptId}", receipt.Id);
             receipt.Status = ReceiptStatus.Failed;
-            receipt.Error = ExtractionErrors.Describe(ex, llmOptions.Value.Timeout);
+            receipt.Error = ExtractionErrors.Describe(ex);
         }
 
         receipt.ExtractedAt = DateTime.UtcNow;
