@@ -194,7 +194,6 @@ export function summarize(lines: SplitLine[], state: SplitState, receipts: Recei
   const people = state.people.map(
     (person): PersonTotal => ({ person, cents: 0, itemsCents: 0, discountCents: 0, discounts: {}, items: [] }),
   )
-  let assignedCents = 0
   let unassigned = 0
   let mismatched = 0
   // Receipt id -> what each person (in order) has from it, then what is assigned on it.
@@ -202,7 +201,6 @@ export function summarize(lines: SplitLine[], state: SplitState, receipts: Recei
 
   for (const line of lines) {
     const split = lineSplit(line, assignmentFor(state, line.key), state.people)
-    assignedCents += split.assignedCents
     if (split.problem === 'unassigned') {
       unassigned += 1
     } else if (split.problem === 'mismatch') {
