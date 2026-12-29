@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ActionIcon, Button, Group, Modal, Slider, Text, Tooltip } from '@mantine/core'
 import { useElementSize, useMediaQuery } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
-import ReactCrop from 'react-image-crop'
+import { ReactCrop } from 'react-image-crop'
 import 'react-image-crop/dist/ReactCrop.css'
 import { errorMessage } from '../api.ts'
 import {

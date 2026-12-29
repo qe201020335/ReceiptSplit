@@ -13,7 +13,7 @@ public static class TestImages
             var exif = new ExifProfile();
             exif.SetValue(ExifTag.Orientation, orientation);
             image.SetProfile(exif);
-            image.Orientation = (OrientationType)orientation;
+            image.Orientation = (Orientation)orientation;
         }
 
         return image.ToByteArray(format);

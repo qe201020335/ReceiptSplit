@@ -47,7 +47,7 @@ public sealed class ImagePreparer(IOptions<LlmOptions> options)
         using var image = new MagickImage(original, ReadAs(Identify(original).Format));
         image.AutoOrient();
         image.BackgroundColor = MagickColors.White;
-        image.Alpha(AlphaOption.Remove);
+        image.Alpha(AlphaAction.Remove);
         image.Strip();
         image.Quality = 90;
         return image.ToByteArray(MagickFormat.Jpeg);
@@ -176,7 +176,7 @@ public sealed class ImagePreparer(IOptions<LlmOptions> options)
         }
 
         image.BackgroundColor = MagickColors.White;
-        image.Alpha(AlphaOption.Remove);
+        image.Alpha(AlphaAction.Remove);
         image.Strip();
         image.Quality = 90;
         var data = image.ToByteArray(MagickFormat.Jpeg);
